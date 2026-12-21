@@ -1,0 +1,78 @@
+/* Design tokens. See DESIGN.md for the reasoning behind each value. */
+:root {
+  color-scheme: dark light;
+
+  --bg: #0b0d12;
+  --surface: #12151c;
+  --surface-2: #1a1f29;
+  --surface-3: #222836;
+  --border: #262c38;
+  --text: #e8ebf1;
+  --text-2: #9aa3b2;
+  --primary: #f0835a;
+  --primary-hover: #f39672;
+  --on-primary: #1a0e08;
+  --live: #3cc8b4;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --info: #7aa7ff;
+  --overlay: rgb(4 5 8 / 0.62);
+  --shadow-sheet: 0 -8px 40px rgb(0 0 0 / 0.45);
+
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --text-caption: 12px;
+  --text-small: 14px;
+  --text-body: 16px;
+  --text-title: 20px;
+  --text-display: 28px;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+
+  --content-width: 760px;
+  --tap: 44px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fast: 120ms;
+  --normal: 180ms;
+  --slow: 280ms;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #eef0f4;
+    --surface-3: #e3e6ec;
+    --border: #dde1e8;
+    --text: #141821;
+    --text-2: #596273;
+    --primary: #c2502a;
+    --primary-hover: #a9431f;
+    --on-primary: #ffffff;
+    --live: #0e8a7a;
+    --success: #15803d;
+    --warning: #a16207;
+    --danger: #b91c1c;
+    --info: #1d4ed8;
+    --overlay: rgb(20 24 33 / 0.35);
+    --shadow-sheet: 0 -8px 40px rgb(20 24 33 / 0.18);
+  }
+}

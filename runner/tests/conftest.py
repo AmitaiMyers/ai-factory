@@ -1,0 +1,32 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+RUNNER_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RUNNER_DIR))
+
+FAKE_CLAUDE = str(Path(__file__).resolve().parent / "fake_claude.py")
+
+
+@pytest.fixture
+def factory(tmp_path, monkeypatch):
+    """A runner app wired to the fake Claude, with its own home and a work folder."""
+    from fastapi.testclient import TestClient
+
+    from agents import AgentStore
+    from config import load_or_create_config, save_config
+    from server import create_app
+
+    monkeypatch.setenv("AI_FACTORY_HOME", str(tmp_path / "home"))
+    work = tmp_path / "work"
+    (work / "project" / ".git").mkdir(parents=True)
+    (work / "other").mkdir()
+    config = load_or_create_config()
+    config.root = str(work)
+    save_config(config)
+    store = AgentStore(config.agents_dir, FAKE_CLAUDE)
+    client = TestClient(create_app(config, store, "fake 1.0"))
+    client.headers["Authorization"] = f"Bearer {config.token}"
+    yield client, store, work
+    store.stop_all()
