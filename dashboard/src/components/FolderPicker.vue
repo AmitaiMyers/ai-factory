@@ -58,7 +58,8 @@ onMounted(() => open(model.value))
       </button>
       <div class="path mono" :title="model">
         <AppIcon :name="listing?.is_git ? 'git' : 'folder'" :size="16" />
-        <span>{{ model || 'Loading…' }}</span>
+        <span v-if="model" class="path-text"><bdi>{{ model }}</bdi></span>
+        <span v-else class="path-placeholder">{{ error ? 'No folder' : 'Loading…' }}</span>
       </div>
       <span v-if="loading" class="spinner" aria-label="Loading" />
     </div>
@@ -131,12 +132,17 @@ onMounted(() => open(model.value))
   min-width: 0;
 }
 
-.path span {
+.path-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Cut long paths at the start, so the folder name stays visible. */
   direction: rtl;
   text-align: left;
+}
+
+.path-placeholder {
+  color: var(--text-2);
 }
 
 .dirs {

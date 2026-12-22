@@ -194,7 +194,7 @@ function onKeydown(event: KeyboardEvent): void {
 
       <button type="submit" class="btn btn-primary start" :disabled="!canStart">
         <span v-if="starting" class="spinner" aria-hidden="true" />
-        <AppIcon v-else name="spark" :size="18" />
+        <AppIcon v-else name="send" :size="18" />
         {{ starting ? 'Starting…' : 'Start agent' }}
       </button>
     </form>

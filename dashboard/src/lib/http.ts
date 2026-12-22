@@ -21,10 +21,17 @@ export async function requestJson<T>(
     throw new ApiError(offline, 0)
   })
   if (response.status === 204) return undefined as T
+  const isJson = (response.headers.get('content-type') ?? '').includes('json')
   const text = await response.text()
-  const body: unknown = text ? JSON.parse(text) : null
+  const body: unknown = isJson && text ? JSON.parse(text) : null
   if (!response.ok) {
     throw new ApiError(explain(response.status, detailOf(body)), response.status)
+  }
+  if (!isJson) {
+    throw new ApiError(
+      `${new URL(url).host} answered, but not like an AI Factory runner. Check the address in Settings.`,
+      response.status,
+    )
   }
   return body as T
 }
