@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agentIdFromRunTitle, cloudStatus, cloudSummary, parseFeedComment, titleFrom, type WorkflowRun } from './cloudFeed'
 import { parseBlock } from './sse'
+import { PRESETS, presetById } from './presets'
 import { buildTimeline, resultText, toolIcon } from './timeline'
 import type { FeedEvent, StreamEvent } from './types'
 
@@ -49,6 +50,17 @@ describe('buildTimeline', () => {
     expect(items[0].kind === 'tool' && items[0].output).toBeNull()
   })
 
+  it('shows retries, blocked actions and the blocked count', () => {
+    const items = buildTimeline([
+      event({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 5 }),
+      event({ type: 'system', subtype: 'permission_denied', tool_name: 'Bash' }),
+      event({ type: 'result', subtype: 'success', result: 'ok', permission_denials: [{}, {}] }),
+    ])
+    expect(items.map((item) => item.kind)).toEqual(['notice', 'notice', 'result'])
+    expect(items[1].kind === 'notice' && items[1].text).toContain('Bash')
+    expect(items[2].kind === 'result' && items[2].blocked).toBe(2)
+  })
+
   it('ignores event types it does not know', () => {
     expect(buildTimeline([event({ type: 'rate_limit_event' })])).toEqual([])
   })
@@ -79,6 +91,7 @@ describe('cloud feed', () => {
     repo: 'me/api',
     mode: 'bypassPermissions',
     model: '',
+    preset: '',
     status: 'running',
     run_id: 7,
     run_url: 'https://github.com/me/x/actions/runs/7',
@@ -125,14 +138,24 @@ describe('cloud feed', () => {
   })
 
   it('builds a summary from a pending start before GitHub lists the run', () => {
-    const summary = cloudSummary('abc123', undefined, undefined, { id: 'abc123', prompt: 'Write docs\nmore', repo: '', createdAt: 5 })
+    const summary = cloudSummary('abc123', undefined, undefined, { id: 'abc123', prompt: 'Write docs\nmore', repo: '', preset: 'docs-writer', createdAt: 5 })
     expect(summary.title).toBe('Write docs')
     expect(summary.status).toBe('queued')
     expect(summary.key).toBe('cloud:abc123')
     expect(summary.canFollowUp).toBe(false)
+    expect(summary.preset).toBe('docs-writer')
   })
 
   it('shortens long titles', () => {
     expect(titleFrom('x'.repeat(200)).length).toBe(80)
+  })
+})
+
+describe('ready agents', () => {
+  it('have unique ids and read-only agents block edits', () => {
+    expect(new Set(PRESETS.map((preset) => preset.id)).size).toBe(PRESETS.length)
+    expect(presetById('code-reviewer').disallowedTools).toContain('Edit')
+    expect(presetById('explainer').disallowedTools).toContain('Write')
+    expect(presetById('no-such-agent').id).toBe('')
   })
 })

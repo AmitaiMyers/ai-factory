@@ -18,6 +18,7 @@ export interface RunnerAgent {
   turns: number
   last_activity: string
   error: string
+  preset: string
 }
 
 export interface RunnerHealth {
@@ -50,6 +51,9 @@ export interface StartComputerAgent {
   cwd: string
   permission_mode: string
   model: string
+  preset: string
+  append_system_prompt: string
+  disallowed_tools: string[]
 }
 
 const OFFLINE =
@@ -88,6 +92,7 @@ export function toSummary(raw: RunnerAgent): AgentSummary {
     location: raw.cwd,
     error: raw.error,
     runUrl: '',
+    preset: raw.preset,
     canFollowUp: raw.status !== 'running' && raw.session_id !== '',
   }
 }

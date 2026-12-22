@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { refreshCloud, refreshComputer } from '../lib/agentsStore'
 import { github, newAgentId } from '../lib/githubApi'
 import { errorMessage } from '../lib/http'
+import { PRESETS, presetById } from '../lib/presets'
 import { runner } from '../lib/runnerApi'
 import { hasCloud, hasComputer, rememberFolder, settings } from '../lib/settings'
 import { showToast } from '../lib/toast'
@@ -24,8 +25,8 @@ interface ModeOption {
 
 const MODES: Record<Where, ModeOption[]> = {
   computer: [
-    { value: 'acceptEdits', label: 'Edit files', help: 'Reads and edits files in the folder. Commands that need approval are skipped.' },
-    { value: 'auto', label: 'Auto', help: 'Claude Code decides which actions are safe to run without asking.' },
+    { value: 'auto', label: 'Auto', help: 'Claude Code checks each action and blocks risky ones. Anthropic recommends it for unattended runs.' },
+    { value: 'acceptEdits', label: 'Edit files', help: 'Reads and edits files in the folder. Other commands, like running tests, are skipped.' },
     { value: 'bypassPermissions', label: 'Full access', help: 'Runs any command on your computer without asking. Use with care.' },
     { value: 'plan', label: 'Plan only', help: 'Reads and plans, changes nothing.' },
   ],
@@ -37,6 +38,8 @@ const MODES: Record<Where, ModeOption[]> = {
 }
 
 const where = ref<Where>(hasComputer.value ? 'computer' : 'cloud')
+const presetId = ref('')
+const preset = computed(() => presetById(presetId.value))
 const prompt = ref('')
 const folder = ref(settings.recentFolders[0] ?? '')
 const repo = ref('')
@@ -65,6 +68,9 @@ async function startComputer(): Promise<{ where: Where; id: string }> {
     cwd: folder.value,
     permission_mode: mode.value,
     model: model.value.trim(),
+    preset: preset.value.id,
+    append_system_prompt: preset.value.systemPrompt,
+    disallowed_tools: preset.value.disallowedTools,
   })
   rememberFolder(folder.value)
   void refreshComputer()
@@ -73,9 +79,17 @@ async function startComputer(): Promise<{ where: Where; id: string }> {
 
 async function startCloud(): Promise<{ where: Where; id: string }> {
   const id = newAgentId()
-  await github.dispatch(id, { prompt: prompt.value, repo: repo.value.trim(), mode: mode.value, model: model.value.trim() })
+  await github.dispatch(id, {
+    prompt: prompt.value,
+    repo: repo.value.trim(),
+    mode: mode.value,
+    model: model.value.trim(),
+    preset: preset.value.id,
+    systemPrompt: preset.value.systemPrompt,
+    disallowedTools: preset.value.disallowedTools,
+  })
   settings.pendingCloud = [
-    { id, prompt: prompt.value, repo: repo.value.trim(), createdAt: Date.now() },
+    { id, prompt: prompt.value, repo: repo.value.trim(), preset: preset.value.id, createdAt: Date.now() },
     ...settings.pendingCloud,
   ]
   void refreshCloud()
@@ -105,15 +119,21 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
   <BottomSheet ref="sheet" title="New agent" @close="emit('close')">
     <form class="form" @submit.prevent="start" @keydown="onKeydown">
+      <fieldset class="field">
+        <legend class="field-label">Agent</legend>
+        <div class="presets" role="radiogroup" aria-label="Ready agents">
+          <label v-for="option in PRESETS" :key="option.id" class="preset" :class="{ active: presetId === option.id }">
+            <input v-model="presetId" type="radio" :value="option.id" class="visually-hidden" />
+            <AppIcon :name="option.icon" :size="18" />
+            <span>{{ option.name }}</span>
+          </label>
+        </div>
+        <span class="field-help">{{ preset.summary }}</span>
+      </fieldset>
+
       <label class="field">
         <span class="field-label">What should it do?</span>
-        <textarea
-          v-model="prompt"
-          class="input"
-          rows="4"
-          autofocus
-          placeholder="Fix the failing tests in the API and explain what was wrong"
-        />
+        <textarea v-model="prompt" class="input" rows="4" autofocus :placeholder="preset.placeholder" />
       </label>
 
       <fieldset class="field">
@@ -261,6 +281,49 @@ legend {
 .advanced-body {
   display: grid;
   gap: var(--s4);
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: var(--s2);
+}
+
+.preset {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-height: 64px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: var(--text-small);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--normal), background var(--normal), transform var(--fast) var(--ease);
+}
+
+.preset svg {
+  color: var(--text-2);
+}
+
+.preset:active {
+  transform: scale(0.97);
+}
+
+.preset.active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface-2));
+}
+
+.preset.active svg {
+  color: var(--primary);
+}
+
+.preset:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .start {

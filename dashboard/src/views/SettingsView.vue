@@ -115,8 +115,9 @@ function forgetCloud(): void {
         <h2 id="cloud-title">Cloud (GitHub Actions)</h2>
       </div>
       <p class="help">
-        Paste a fine-grained GitHub token that can only see this repository, with
-        <strong>Actions: read and write</strong> and <strong>Issues: read</strong>. It stays on this device.
+        Cloud agents run in your private <code>ai-factory-agents</code> repo, so their work stays private. Paste a
+        fine-grained GitHub token that can only see that repo, with <strong>Actions: read and write</strong> and
+        <strong>Issues: read</strong>. It stays on this device.
       </p>
       <label class="field">
         <span class="field-label">Repository</span>

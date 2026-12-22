@@ -59,6 +59,9 @@ export const github = {
           repo: body.repo,
           mode: body.mode,
           model: body.model,
+          preset: body.preset,
+          system_prompt: body.systemPrompt,
+          disallowed_tools: body.disallowedTools.join(','),
         },
       }),
     })

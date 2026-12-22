@@ -29,6 +29,7 @@ export interface CloudFeed {
   repo: string
   mode: string
   model: string
+  preset: string
   status: 'running' | 'done' | 'failed'
   run_id: number
   run_url: string
@@ -52,6 +53,9 @@ export interface StartCloudAgent {
   repo: string
   mode: string
   model: string
+  preset: string
+  systemPrompt: string
+  disallowedTools: string[]
 }
 
 export function newAgentId(): string {
@@ -143,6 +147,7 @@ export function cloudSummary(
     location: feed?.repo ?? pending?.repo ?? '',
     error: status === 'failed' && !feed?.result ? 'The run failed. Open it on GitHub to see why.' : '',
     runUrl: run?.html_url ?? feed?.run_url ?? '',
+    preset: feed?.preset ?? pending?.preset ?? '',
     canFollowUp: false,
   }
 }

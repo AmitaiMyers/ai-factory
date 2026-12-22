@@ -69,6 +69,9 @@ def run_agent(tmp_path: Path, prompt: str) -> tuple[subprocess.CompletedProcess,
         "AGENT_MODE": "bypassPermissions",
         "AGENT_MODEL": "",
         "AGENT_REPO": "",
+        "AGENT_PRESET": "bug-fixer",
+        "AGENT_SYSTEM_PROMPT": "You are fixing one bug.",
+        "AGENT_DISALLOWED_TOOLS": "",
         "AGENT_WORKDIR": str(tmp_path / "workspace"),
         "AGENT_LOG": str(tmp_path / "events.jsonl"),
     }
@@ -96,6 +99,7 @@ def test_publishes_feed_and_finishes(tmp_path):
     assert feed["status"] == "done"
     assert feed["result"] == "Done: write the docs"
     assert feed["turns"] == 2
+    assert feed["preset"] == "bug-fixer"
     assert feed["run_url"] == "https://github.com/me/ai-factory/actions/runs/77"
     assert feed["events"][0]["data"] == {"type": "factory", "subtype": "prompt", "text": "write the docs"}
     assert feed["events"][-1]["data"]["subtype"] == "exit"

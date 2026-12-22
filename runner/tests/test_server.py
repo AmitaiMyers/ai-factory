@@ -116,3 +116,25 @@ def test_describe_event_for_cards():
         {"type": "tool_use", "name": "Bash", "input": {"command": "npm test"}}]}}
     assert describe_event(tool) == "Bash npm test"
     assert describe_event({"type": "user", "message": {"content": []}}) == ""
+
+
+def test_ready_agent_role_and_blocked_tools_reach_claude(factory):
+    client, store, work = factory
+    response = client.post("/api/agents", json={
+        "prompt": "review my changes",
+        "cwd": str(work),
+        "preset": "code-reviewer",
+        "append_system_prompt": "You are reviewing code changes.",
+        "disallowed_tools": ["Edit", "Write"],
+    })
+    assert response.status_code == 201
+    assert response.json()["permission_mode"] == "auto"
+    agent = store.get(response.json()["id"])
+    command = store._command(agent)
+    assert command[command.index("--append-system-prompt") + 1] == "You are reviewing code changes."
+    assert command[command.index("--disallowedTools") + 1] == "Edit,Write"
+    assert command[command.index("--permission-mode") + 1] == "auto"
+    wait_for_status(client, agent.id, "done")
+    reloaded = AgentStore(store.agents_dir, FAKE_CLAUDE)
+    assert reloaded.get(agent.id).preset == "code-reviewer"
+    assert reloaded.get(agent.id).disallowed_tools == ["Edit", "Write"]

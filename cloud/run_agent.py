@@ -25,6 +25,7 @@ MAX_STRING_CHARS = 4_000
 SYSTEM_NOTE = (
     "You are running unattended inside a GitHub Actions job started from the AI Factory dashboard. "
     "Nobody can answer questions, so make reasonable choices and say what you chose. "
+    "The repository is in the current folder (or the folder is empty when no repository was given). "
     "If you change code in a git repository and the work should be kept, commit it to a new branch "
     "named ai-factory/<short-topic>, push it, and open a pull request with `gh pr create` when GH_TOKEN is set. "
     "End with a short summary of what you did."
@@ -135,13 +136,16 @@ def publish_loop(feed: Feed, stop: threading.Event) -> None:
         feed.publish()
 
 
-def claude_command(mode: str, model: str) -> list[str]:
+def claude_command(mode: str, model: str, role_prompt: str, disallowed_tools: str) -> list[str]:
     claude = shutil.which("claude")
     assert claude, "Claude Code is not installed in this job"
+    system_prompt = f"{SYSTEM_NOTE}\n\n{role_prompt}" if role_prompt else SYSTEM_NOTE
     command = [claude, "-p", "--output-format", "stream-json", "--verbose",
-               "--permission-mode", mode, "--append-system-prompt", SYSTEM_NOTE]
+               "--permission-mode", mode, "--append-system-prompt", system_prompt]
     if model:
         command += ["--model", model]
+    if disallowed_tools:
+        command += ["--disallowedTools", disallowed_tools]
     return command
 
 
@@ -159,6 +163,8 @@ def main() -> None:
     prompt = env("AGENT_PROMPT")
     mode = env("AGENT_MODE")
     model = optional_env("AGENT_MODEL")
+    role_prompt = optional_env("AGENT_SYSTEM_PROMPT")
+    disallowed_tools = optional_env("AGENT_DISALLOWED_TOOLS")
     workdir = Path(env("AGENT_WORKDIR"))
     log_path = Path(env("AGENT_LOG"))
     assert prompt.strip(), "the prompt is empty"
@@ -171,6 +177,7 @@ def main() -> None:
         "repo": optional_env("AGENT_REPO"),
         "mode": mode,
         "model": model,
+        "preset": optional_env("AGENT_PRESET"),
         "status": "running",
         "run_id": int(env("GITHUB_RUN_ID")),
         "run_url": f"{env('GITHUB_SERVER_URL')}/{repo}/actions/runs/{env('GITHUB_RUN_ID')}",
@@ -187,7 +194,7 @@ def main() -> None:
     publisher = threading.Thread(target=publish_loop, args=(feed, stop), daemon=True)
     publisher.start()
 
-    process = subprocess.Popen(claude_command(mode, model), cwd=workdir, env=child_env(),
+    process = subprocess.Popen(claude_command(mode, model, role_prompt, disallowed_tools), cwd=workdir, env=child_env(),
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, encoding="utf-8", errors="replace", bufsize=1)
     process.stdin.write(prompt)

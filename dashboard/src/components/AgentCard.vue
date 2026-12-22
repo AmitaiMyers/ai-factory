@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { baseName, cost, duration, relativeTime } from '../lib/format'
+import { baseName, duration, relativeTime } from '../lib/format'
+import { presetById } from '../lib/presets'
 import type { AgentSummary } from '../lib/types'
 import AppIcon from './AppIcon.vue'
 import StatusPill from './StatusPill.vue'
@@ -11,6 +12,8 @@ const where = computed(() => {
   if (props.agent.where === 'computer') return baseName(props.agent.location)
   return props.agent.location || 'Cloud'
 })
+
+const presetName = computed(() => (props.agent.preset ? presetById(props.agent.preset).name : ''))
 
 const time = computed(() =>
   props.agent.status === 'running'
@@ -34,10 +37,10 @@ const time = computed(() =>
         <span>{{ time }}</span>
       </span>
     </div>
+    <p v-if="presetName" class="preset">{{ presetName }}</p>
     <h2 class="title">{{ props.agent.title }}</h2>
     <p v-if="props.agent.error && props.agent.status === 'failed'" class="activity error">{{ props.agent.error }}</p>
     <p v-else-if="props.agent.lastActivity" class="activity">{{ props.agent.lastActivity }}</p>
-    <p v-if="cost(props.agent.costUsd)" class="cost">{{ cost(props.agent.costUsd) }} · {{ props.agent.turns }} turns</p>
     <AppIcon class="chevron" name="chevron-right" :size="18" />
   </RouterLink>
 </template>
@@ -112,9 +115,11 @@ const time = computed(() =>
   color: var(--danger);
 }
 
-.cost {
+.preset {
+  margin-bottom: -6px;
   font-size: var(--text-caption);
-  color: var(--text-2);
+  font-weight: 600;
+  color: var(--primary);
 }
 
 .chevron {

@@ -5,7 +5,8 @@ import AgentTimeline from '../components/AgentTimeline.vue'
 import AppIcon from '../components/AppIcon.vue'
 import StatusPill from '../components/StatusPill.vue'
 import { refreshComputer } from '../lib/agentsStore'
-import { baseName, cost, relativeTime } from '../lib/format'
+import { baseName, relativeTime } from '../lib/format'
+import { presetById } from '../lib/presets'
 import { errorMessage } from '../lib/http'
 import { showToast } from '../lib/toast'
 import type { Where } from '../lib/types'
@@ -97,7 +98,8 @@ function back(): void {
         <span class="mono" :title="locationLabel">{{ props.where === 'computer' ? baseName(locationLabel) : locationLabel }}</span>
       </span>
       <span class="meta-item">Started {{ relativeTime(agent.createdAt) }}</span>
-      <span v-if="cost(agent.costUsd)" class="meta-item">{{ cost(agent.costUsd) }} · {{ agent.turns }} turns</span>
+      <span v-if="agent.preset" class="meta-item">{{ presetById(agent.preset).name }}</span>
+      <span v-if="agent.turns" class="meta-item">{{ agent.turns }} turns</span>
       <span v-if="connectionLabel" class="meta-item connection" :class="connection">
         <span class="conn-dot" aria-hidden="true" />{{ connectionLabel }}
       </span>

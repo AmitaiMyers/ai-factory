@@ -27,8 +27,11 @@ HEARTBEAT_SECONDS = 15
 class StartRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     cwd: str
-    permission_mode: str = "acceptEdits"
+    permission_mode: str = "auto"
     model: str = ""
+    preset: str = Field(default="", max_length=64)
+    append_system_prompt: str = Field(default="", max_length=20_000)
+    disallowed_tools: list[str] = Field(default_factory=list, max_length=50)
 
 
 class MessageRequest(BaseModel):
@@ -118,7 +121,15 @@ def create_app(config: Config, store: AgentStore, claude_version: str) -> FastAP
         if body.permission_mode not in PERMISSION_MODES:
             raise HTTPException(400, f"Permission mode must be one of {', '.join(PERMISSION_MODES)}.")
         cwd = folder_in_root(body.cwd)
-        return store.start(body.prompt, str(cwd), body.permission_mode, body.model.strip()).summary()
+        return store.start(
+            body.prompt,
+            str(cwd),
+            body.permission_mode,
+            body.model.strip(),
+            preset=body.preset,
+            append_system_prompt=body.append_system_prompt,
+            disallowed_tools=body.disallowed_tools,
+        ).summary()
 
     @api.get("/agents/{agent_id}")
     def get_agent(agent_id: str) -> dict:

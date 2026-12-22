@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 PERMISSION_MODES = ("plan", "acceptEdits", "auto", "bypassPermissions")
@@ -26,6 +26,8 @@ STOPPED = "stopped"
 
 TITLE_LENGTH = 80
 ACTIVITY_LENGTH = 140
+# After a polite stop (SIGINT lets Claude Code end its turn cleanly), force-stop after this long.
+STOP_GRACE_SECONDS = 10
 TOOL_TARGET_KEYS = ("file_path", "path", "command", "pattern", "url", "query", "description", "prompt")
 
 
@@ -45,6 +47,10 @@ class Agent:
     turns: int = 0
     last_activity: str = ""
     error: str = ""
+    # Ready agents (dashboard presets) add a role prompt and may block tools, e.g. edits for a reviewer.
+    preset: str = ""
+    append_system_prompt: str = ""
+    disallowed_tools: list[str] = field(default_factory=list)
 
     def summary(self) -> dict:
         return asdict(self)
@@ -142,7 +148,16 @@ class AgentStore:
 
     # ---- actions -----------------------------------------------------------------
 
-    def start(self, prompt: str, cwd: str, permission_mode: str, model: str) -> Agent:
+    def start(
+        self,
+        prompt: str,
+        cwd: str,
+        permission_mode: str,
+        model: str,
+        preset: str = "",
+        append_system_prompt: str = "",
+        disallowed_tools: list[str] | None = None,
+    ) -> Agent:
         assert prompt.strip(), "prompt is empty"
         assert permission_mode in PERMISSION_MODES, f"unknown permission mode {permission_mode}"
         assert Path(cwd).is_dir(), f"not a folder: {cwd}"
@@ -157,6 +172,9 @@ class AgentStore:
             status=RUNNING,
             created_at=now,
             updated_at=now,
+            preset=preset,
+            append_system_prompt=append_system_prompt,
+            disallowed_tools=list(disallowed_tools or []),
         )
         with self._lock:
             self.agents[agent.id] = agent
@@ -180,11 +198,23 @@ class AgentStore:
         assert agent.status == RUNNING, "agent is not running"
         process = self._processes[agent_id]
         self._stop_requested.add(agent_id)
-        if sys.platform == "win32":
-            process.terminate()
-        else:
-            os.killpg(process.pid, signal.SIGTERM)
+        # SIGINT ends Claude's turn cleanly so the session can be resumed; SIGTERM would leave it unfinished.
+        self._signal(process, signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGINT)
+        timer = threading.Timer(STOP_GRACE_SECONDS, self._force_stop, args=(process,))
+        timer.daemon = True
+        timer.start()
         return agent
+
+    @staticmethod
+    def _signal(process: subprocess.Popen, sig: int) -> None:
+        if sys.platform == "win32":
+            process.send_signal(sig)
+        else:
+            os.killpg(process.pid, sig)
+
+    def _force_stop(self, process: subprocess.Popen) -> None:
+        if process.poll() is None:
+            self._signal(process, signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGTERM)
 
     def delete(self, agent_id: str) -> None:
         agent = self.agents[agent_id]
@@ -214,6 +244,10 @@ class AgentStore:
         ]
         if agent.model:
             command += ["--model", agent.model]
+        if agent.append_system_prompt:
+            command += ["--append-system-prompt", agent.append_system_prompt]
+        if agent.disallowed_tools:
+            command += ["--disallowedTools", ",".join(agent.disallowed_tools)]
         if agent.session_id:
             command += ["--resume", agent.session_id]
         return command

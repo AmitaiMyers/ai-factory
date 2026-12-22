@@ -18,10 +18,6 @@ export function duration(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-export function cost(usd: number): string {
-  return usd > 0 ? `$${usd.toFixed(usd < 1 ? 3 : 2)}` : ''
-}
-
 export function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 }

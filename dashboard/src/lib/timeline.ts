@@ -28,10 +28,12 @@ export type TimelineItem =
       at: number
       text: string
       isError: boolean
-      costUsd: number
       turns: number
       durationMs: number
+      /** Tool calls the permission setting denied. */
+      blocked: number
     }
+  | { kind: 'notice'; key: string; at: number; text: string; tone: 'info' | 'warning' }
   | { kind: 'log'; key: string; at: number; lines: string[] }
   | { kind: 'exit'; key: string; at: number; status: string; code: number }
 
@@ -100,6 +102,19 @@ export function buildTimeline(events: FeedEvent[]): TimelineItem[] {
       continue
     }
 
+    if (data.type === 'system' && data.subtype === 'api_retry') {
+      const attempt = num(data.attempt)
+      const max = num(data.max_retries)
+      items.push({ kind: 'notice', key: base, at, tone: 'info', text: `Claude's servers are busy, retrying (attempt ${attempt} of ${max})` })
+      continue
+    }
+
+    if (data.type === 'system' && data.subtype === 'permission_denied') {
+      const tool = typeof data.tool_name === 'string' ? data.tool_name : 'a tool'
+      items.push({ kind: 'notice', key: base, at, tone: 'warning', text: `Not allowed to use ${tool} with this permission setting` })
+      continue
+    }
+
     if (data.type === 'system' && data.subtype === 'init') {
       const model = typeof data.model === 'string' ? ` with ${data.model}` : ''
       const cwd = typeof data.cwd === 'string' ? ` in ${data.cwd}` : ''
@@ -153,9 +168,9 @@ export function buildTimeline(events: FeedEvent[]): TimelineItem[] {
         at,
         text: typeof data.result === 'string' ? data.result : '',
         isError: data.is_error === true,
-        costUsd: num(data.total_cost_usd),
         turns: num(data.num_turns),
         durationMs: num(data.duration_ms),
+        blocked: Array.isArray(data.permission_denials) ? data.permission_denials.length : 0,
       })
     }
   }

@@ -6,8 +6,12 @@ each one is doing. Agents run on your own computer or in the cloud on GitHub Act
 - **Dashboard** (`dashboard/`): a Vue 3 PWA. Install it on the iPhone home screen.
 - **Runner** (`runner/`): a small FastAPI service on your computer that starts `claude -p` in
   headless mode and streams its events live. Reached privately over Tailscale, protected by a token.
-- **Cloud agents** (`.github/workflows/agent.yml` + `cloud/run_agent.py`): each agent is one Actions run on
-  your Claude subscription token, with a live feed the dashboard reads.
+- **Cloud agents** (`cloud/run_agent.py`, run by a workflow in the private `ai-factory-agents` repo): each agent
+  is one Actions run on your Claude subscription token, with a live feed the dashboard reads.
+- **Ready agents**: bug fixer, feature builder, code reviewer, test writer, explainer and docs writer, with
+  prompts based on Anthropic's Claude Code best practices.
+
+Everything runs on your Claude subscription and free GitHub and Tailscale plans: no extra cost.
 
 Start here: **[docs/SETUP.md](docs/SETUP.md)**. The design system is in [DESIGN.md](DESIGN.md).
 
@@ -21,10 +25,10 @@ Then scan the QR code it prints with your phone.
 
 ## What you can do
 
-- Start an agent with a prompt, on your computer (pick the folder) or in the cloud (optionally pick a repo).
+- Pick a ready agent or write your own task, and run it on your computer (pick the folder) or in the cloud (optionally pick a repo).
 - Watch it live: Claude's messages, every tool call with its input and output, cost and turns.
 - Stop it, or send a computer agent a follow-up to keep going in the same session.
-- Choose the permission mode per agent: Edit files (default on the computer), Auto, Full access
+- Choose the permission mode per agent: Auto (default on the computer), Edit files, Full access
   (default in the cloud, where the machine is thrown away), or Plan only.
 
 ## Develop

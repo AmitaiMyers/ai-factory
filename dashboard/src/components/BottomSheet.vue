@@ -39,6 +39,8 @@ defineExpose({ close })
   width: 100%;
   max-width: 640px;
   max-height: calc(100dvh - var(--safe-top) - var(--s5));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: auto auto 0;
   padding: 0;
   border: 1px solid var(--border);

@@ -21,6 +21,8 @@ export interface AgentSummary {
   error: string
   /** Link to the GitHub Actions run (cloud only). */
   runUrl: string
+  /** Ready agent id ('' for custom). */
+  preset: string
   /** Computer agents can take a follow-up message once they've stopped working. */
   canFollowUp: boolean
 }

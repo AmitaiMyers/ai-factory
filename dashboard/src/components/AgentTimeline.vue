@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { clock, cost, duration } from '../lib/format'
+import { clock, duration } from '../lib/format'
 import { buildTimeline } from '../lib/timeline'
 import type { FeedEvent } from '../lib/types'
 import AppIcon from './AppIcon.vue'
@@ -63,6 +63,10 @@ const exitText: Record<string, string> = {
 
       <p v-else-if="item.kind === 'start'" class="row system mono">{{ item.text }}</p>
 
+      <p v-else-if="item.kind === 'notice'" class="row notice-row" :class="item.tone">
+        <AppIcon :name="item.tone === 'warning' ? 'alert' : 'clock'" :size="14" /> {{ item.text }}
+      </p>
+
       <div v-else-if="item.kind === 'text'" class="row claude">
         <p class="text">{{ item.text }}</p>
       </div>
@@ -79,10 +83,13 @@ const exitText: Record<string, string> = {
           <AppIcon :name="item.isError ? 'alert' : 'check'" :size="14" />
           {{ item.isError ? 'Ended with an error' : 'Result' }}
           <template v-if="item.durationMs"> · {{ duration(item.durationMs) }}</template>
-          <template v-if="cost(item.costUsd)"> · {{ cost(item.costUsd) }}</template>
           <template v-if="item.turns"> · {{ item.turns }} turns</template>
         </span>
         <p v-if="item.text" class="text">{{ item.text }}</p>
+        <p v-if="item.blocked" class="blocked">
+          {{ item.blocked }} {{ item.blocked === 1 ? 'action was' : 'actions were' }} blocked by the permission setting.
+          Pick Auto or Full access under Options to allow more.
+        </p>
       </div>
 
       <details v-else-if="item.kind === 'log'" class="row log">
@@ -182,6 +189,24 @@ const exitText: Record<string, string> = {
   border-radius: 6px;
   background: var(--surface-2);
   white-space: pre-wrap;
+}
+
+.notice-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-small);
+  color: var(--text-2);
+}
+
+.notice-row.warning {
+  color: var(--warning);
+}
+
+.blocked {
+  margin-top: var(--s2);
+  font-size: var(--text-small);
+  color: var(--warning);
 }
 
 .result {

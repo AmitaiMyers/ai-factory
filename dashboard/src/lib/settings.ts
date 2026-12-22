@@ -4,6 +4,7 @@ export interface PendingCloudAgent {
   id: string
   prompt: string
   repo: string
+  preset: string
   createdAt: number
 }
 
@@ -17,8 +18,9 @@ export interface Settings {
   pendingCloud: PendingCloudAgent[]
 }
 
-const STORAGE_KEY = 'ai-factory.settings.v1'
-const DEFAULT_REPO = 'AmitaiMyers/ai-factory'
+const STORAGE_KEY = 'ai-factory.settings.v2'
+// Private, so cloud agents' prompts and output stay private.
+const DEFAULT_REPO = 'AmitaiMyers/ai-factory-agents'
 const MAX_RECENT_FOLDERS = 6
 
 /** When the runner serves this page itself, it is its own runner. */
