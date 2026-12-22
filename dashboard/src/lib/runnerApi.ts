@@ -61,6 +61,7 @@ const OFFLINE =
 
 function explain(status: number, detail: string): string {
   if (status === 401) return 'Your computer rejected the token. Pair this device again from the runner.'
+  if (status === 404 && !detail) return 'That address answered, but no AI Factory runner is there. Check the address in Settings.'
   return detail || `Your computer answered with an error (HTTP ${status}).`
 }
 
