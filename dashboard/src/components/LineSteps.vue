@@ -9,8 +9,9 @@ const props = defineProps<{ job: Job }>()
 
 const WORDS: Record<StepState, string> = {
   done: 'done',
-  current: 'now',
-  stuck: 'stuck here',
+  working: 'working now',
+  waiting: 'waiting for you',
+  problem: 'has a problem',
   skipped: 'skipped',
   todo: 'not yet',
 }
@@ -20,11 +21,11 @@ const steps = computed(() => stepStates(props.job).map((state, index) => ({ stat
 
 <template>
   <ol class="line" aria-label="Progress">
-    <li v-for="step in steps" :key="step.label" :class="step.state" :aria-current="step.state === 'current' ? 'step' : undefined">
+    <li v-for="step in steps" :key="step.label" :class="step.state" :aria-current="step.state === 'working' || step.state === 'waiting' ? 'step' : undefined">
       <span class="bar" aria-hidden="true" />
       <span class="name">
         <AppIcon v-if="step.state === 'done'" name="check" :size="12" />
-        <AppIcon v-else-if="step.state === 'stuck'" name="alert" :size="12" />
+        <AppIcon v-else-if="step.state === 'problem'" name="alert" :size="12" />
         {{ step.label }}<span class="visually-hidden">, {{ WORDS[step.state] }}</span>
       </span>
     </li>
@@ -68,20 +69,21 @@ li {
   --tone: var(--success);
 }
 
-.current {
+.working {
   --tone: var(--live);
 }
 
-.current:last-child {
+.waiting {
   --tone: var(--warning);
 }
 
-.stuck {
+.problem {
   --tone: var(--danger);
 }
 
-.current .name,
-.stuck .name {
+.working .name,
+.waiting .name,
+.problem .name {
   color: var(--tone);
   font-weight: 600;
 }

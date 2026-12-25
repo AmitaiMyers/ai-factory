@@ -163,7 +163,7 @@ class JobLine:
     def update(self, job_id: str, setup: JobSetup) -> Job:
         with self._lock:
             job = self.jobs[job_id]
-            self._require(job, EDITABLE_STAGES, "The build has started, so the task and its bar are fixed now.")
+            self._require(job, EDITABLE_STAGES, "The build has started, so the task and its done-when list are fixed now.")
             job.setup = setup
             job.title = title_of(setup.prompt)
             self._save(job)
@@ -337,7 +337,7 @@ class JobLine:
     def _start_checker(self, job: Job) -> None:
         prompt = stations.checker_prompt(job.setup.prompt, job.setup.criteria)
         job.checker_id = self._start_read_only(job, prompt, stations.CHECKER_ROLE, "checker").id
-        self._move(job, CHECKING, "Checking against the bar")
+        self._move(job, CHECKING, "Checking against your list")
 
     def _start_command(self, job: Job) -> None:
         # Your own command, run by your own shell, as if you typed it in the job's folder.

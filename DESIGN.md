@@ -71,8 +71,8 @@ All motion is disabled under `prefers-reduced-motion`.
    Computer · Cloud when both are connected). One floating "New work" button in thumb reach.
 3. **New work** — a sheet: the agent, what to do, "done when", where, how (factory line or one agent)
    and the folder. The rest is folded away with sensible defaults. The main button is always the next
-   sensible step: "Draft a plan" while there is no bar, "Start building" once there is one.
-4. **Job** — the line on top (Plan · Build · Check · Your call), then the bar with the evidence for each
+   sensible step: "Draft a plan" while there is no "done when" list, "Start building" once there is one.
+4. **Job** — the line on top (Plan · Build · Check · Your call), then the "done when" list with the evidence for each
    item, the plan, the task and what happened. The footer holds only the actions that fit the stage:
    set up, stop, approve, send back or accept.
 5. **Agent** — the live feed: Claude's messages as text, each tool call as a compact row with an

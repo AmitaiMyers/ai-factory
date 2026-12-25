@@ -89,7 +89,7 @@ const canStart = computed(
     hasTask.value &&
     (where.value === 'computer' ? hasComputer.value && folder.value !== '' : hasCloud.value && repoValid.value),
 )
-/** Without a bar there is nothing to build towards, so the planner drafts it first. */
+/** Without a list there is nothing to build towards, so the planner drafts it first. */
 const mainAction = computed<Action>(() => (!onLine.value ? 'solo' : criteria.value.length ? 'build' : 'plan'))
 
 const ACTIONS: Record<Action, { label: string; busy: string; done: string }> = {
@@ -214,7 +214,7 @@ function onKeydown(event: KeyboardEvent): void {
         <span class="field-help">
           {{
             onLine
-              ? 'The bar the work is checked against. Leave it empty and the planner drafts it for you to approve.'
+              ? 'The work is checked against this list. Leave it empty and the planner drafts one for you to approve.'
               : 'Optional. The agent checks its own work against this list.'
           }}
         </span>
@@ -388,6 +388,7 @@ legend {
 .preset {
   display: grid;
   justify-items: start;
+  align-content: start;
   gap: 6px;
   min-height: 64px;
   padding: var(--s2) var(--s3);
