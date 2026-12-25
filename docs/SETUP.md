@@ -48,6 +48,18 @@ that is the dashboard talking to the runner.
 
 On Windows, `claude` can be the native `claude.exe` or npm's `claude.cmd`; the runner finds either.
 
+### Updating
+
+Stop the runner with Ctrl+C, then in the ai-factory folder:
+
+```powershell
+git pull
+py runner\start.py          # macOS and Linux: python3 runner/start.py
+```
+
+Your paired devices, settings and history stay. If Node is installed, the runner also rebuilds the dashboard it
+serves whenever its code changed.
+
 ## 2. Reach it from your iPhone with Tailscale
 
 Tailscale makes a private network between your own devices, so the runner is never on the public internet.
@@ -138,7 +150,7 @@ not charges on a subscription.
 
 ## Ready agents
 
-The New agent screen offers ready agents. Each adds a role prompt to Claude Code (`--append-system-prompt`)
+The New work screen offers ready agents. Each adds a role prompt to Claude Code (`--append-system-prompt`)
 written from Anthropic's Claude Code best practices: a specific role and steps, a check the agent must run to
 prove its work, root-cause fixes, and a clear finish.
 

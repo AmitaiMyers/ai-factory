@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { refreshCloud, refreshComputer } from '../lib/agentsStore'
+import { useRouter, type RouteLocationRaw } from 'vue-router'
+import { agentsState, refreshCloud, refreshComputer } from '../lib/agentsStore'
 import { github, newAgentId } from '../lib/githubApi'
 import { errorMessage } from '../lib/http'
+import { parseCriteria, promptWithCriteria } from '../lib/jobs'
 import { PRESETS, presetById } from '../lib/presets'
-import { runner } from '../lib/runnerApi'
+import { runner, runnerJobs } from '../lib/runnerApi'
 import { hasCloud, hasComputer, rememberFolder, settings } from '../lib/settings'
 import { showToast } from '../lib/toast'
-import type { Where } from '../lib/types'
+import type { Job, JobSetup, Where } from '../lib/types'
 import AppIcon from './AppIcon.vue'
 import BottomSheet from './BottomSheet.vue'
 import FolderPicker from './FolderPicker.vue'
+import SegmentedChoice from './SegmentedChoice.vue'
 
+/** Starts new work, or finishes setting up a saved idea when `job` is given. */
+const props = defineProps<{ job?: Job }>()
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 const sheet = ref<InstanceType<typeof BottomSheet> | null>(null)
@@ -37,34 +41,67 @@ const MODES: Record<Where, ModeOption[]> = {
   ],
 }
 
+type Way = 'line' | 'solo'
+type Action = 'idea' | 'plan' | 'build' | 'solo'
+
+const saved = props.job?.setup
 const where = ref<Where>(hasComputer.value ? 'computer' : 'cloud')
-const presetId = ref('')
+const presetId = ref(saved?.preset ?? '')
 const preset = computed(() => presetById(presetId.value))
-const prompt = ref('')
-const folder = ref(settings.recentFolders[0] ?? '')
+const prompt = ref(saved?.prompt ?? '')
+const criteriaText = ref(saved?.criteria.join('\n') ?? '')
+const folder = ref(saved?.cwd || (settings.recentFolders[0] ?? ''))
+const checkCommand = ref(saved?.check_command || (settings.checkCommands[folder.value] ?? ''))
+const autoFixes = ref(saved?.auto_fixes ?? 1)
 const repo = ref('')
-const mode = ref(MODES[where.value][0].value)
-const model = ref('')
-const starting = ref(false)
+const mode = ref(saved?.permission_mode ?? MODES[where.value][0].value)
+const model = ref(saved?.model ?? '')
+const way = ref<Way>(props.job || preset.value.line === 'default' ? 'line' : 'solo')
+/** The job this sheet already saved, so trying again after an error never adds it twice. */
+const jobId = ref(props.job?.id ?? '')
+const busy = ref<Action | ''>('')
 const error = ref('')
+
+const lineAvailable = computed(
+  () => where.value === 'computer' && !agentsState.runnerOutdated && preset.value.line !== 'never',
+)
+const onLine = computed(() => lineAvailable.value && way.value === 'line')
+const criteria = computed(() => parseCriteria(criteriaText.value))
 
 watch(where, (value) => {
   mode.value = MODES[value][0].value
   error.value = ''
 })
+watch(preset, (value) => {
+  if (!props.job) way.value = value.line === 'default' ? 'line' : 'solo'
+})
+watch(folder, (value, previous) => {
+  const typed = checkCommand.value !== (settings.checkCommands[previous] ?? '')
+  if (!typed) checkCommand.value = settings.checkCommands[value] ?? ''
+})
 
+const modeOptions = computed(() => MODES[where.value].filter((option) => !(onLine.value && option.value === 'plan')))
 const modeHelp = computed(() => MODES[where.value].find((option) => option.value === mode.value)!.help)
 const repoValid = computed(() => repo.value.trim() === '' || /^[\w.-]+\/[\w.-]+$/.test(repo.value.trim()))
+const hasTask = computed(() => prompt.value.trim() !== '' && busy.value === '')
 const canStart = computed(
   () =>
-    prompt.value.trim() !== '' &&
-    !starting.value &&
+    hasTask.value &&
     (where.value === 'computer' ? hasComputer.value && folder.value !== '' : hasCloud.value && repoValid.value),
 )
+/** Without a bar there is nothing to build towards, so the planner drafts it first. */
+const mainAction = computed<Action>(() => (!onLine.value ? 'solo' : criteria.value.length ? 'build' : 'plan'))
 
-async function startComputer(): Promise<{ where: Where; id: string }> {
+const ACTIONS: Record<Action, { label: string; busy: string; done: string }> = {
+  idea: { label: 'Save as idea', busy: 'Saving…', done: 'Idea saved' },
+  plan: { label: 'Draft a plan', busy: 'Starting…', done: 'The planner is on it' },
+  build: { label: 'Start building', busy: 'Starting…', done: 'The builder is on it' },
+  solo: { label: 'Start agent', busy: 'Starting…', done: 'Agent started' },
+}
+
+async function startOnComputer(): Promise<RouteLocationRaw> {
   const agent = await runner.start({
-    prompt: prompt.value,
+    prompt: promptWithCriteria(prompt.value, criteria.value),
     cwd: folder.value,
     permission_mode: mode.value,
     model: model.value.trim(),
@@ -73,14 +110,14 @@ async function startComputer(): Promise<{ where: Where; id: string }> {
     disallowed_tools: preset.value.disallowedTools,
   })
   rememberFolder(folder.value)
-  void refreshComputer()
-  return { where: 'computer', id: agent.id }
+  return { name: 'agent', params: { where: 'computer', id: agent.id } }
 }
 
-async function startCloud(): Promise<{ where: Where; id: string }> {
+async function startInCloud(): Promise<RouteLocationRaw> {
   const id = newAgentId()
+  const task = promptWithCriteria(prompt.value, criteria.value)
   await github.dispatch(id, {
-    prompt: prompt.value,
+    prompt: task,
     repo: repo.value.trim(),
     mode: mode.value,
     model: model.value.trim(),
@@ -89,41 +126,71 @@ async function startCloud(): Promise<{ where: Where; id: string }> {
     disallowedTools: preset.value.disallowedTools,
   })
   settings.pendingCloud = [
-    { id, prompt: prompt.value, repo: repo.value.trim(), preset: preset.value.id, createdAt: Date.now() },
+    { id, prompt: task, repo: repo.value.trim(), preset: preset.value.id, createdAt: Date.now() },
     ...settings.pendingCloud,
   ]
-  void refreshCloud()
-  return { where: 'cloud', id }
+  return { name: 'agent', params: { where: 'cloud', id } }
 }
 
-async function start(): Promise<void> {
-  if (!canStart.value) return
-  starting.value = true
+function jobSetup(): JobSetup {
+  return {
+    prompt: prompt.value,
+    cwd: folder.value,
+    preset: preset.value.id,
+    role_prompt: preset.value.systemPrompt,
+    disallowed_tools: preset.value.disallowedTools,
+    permission_mode: mode.value,
+    model: model.value.trim(),
+    criteria: criteria.value,
+    check_command: checkCommand.value.trim(),
+    auto_fixes: autoFixes.value,
+    needs_judgment: props.job?.setup.needs_judgment ?? null,
+    is_ready: props.job?.setup.is_ready ?? null,
+  }
+}
+
+async function saveJob(action: 'idea' | 'plan' | 'build'): Promise<RouteLocationRaw> {
+  const job = jobId.value ? await runnerJobs.update(jobId.value, jobSetup()) : await runnerJobs.add(jobSetup())
+  jobId.value = job.id
+  if (action !== 'idea') {
+    await runnerJobs.act(job.id, action)
+    rememberFolder(folder.value)
+    settings.checkCommands[folder.value] = checkCommand.value.trim()
+  }
+  return { name: 'job', params: { id: job.id } }
+}
+
+async function perform(action: Action): Promise<void> {
+  if (action === 'idea' ? !hasTask.value : !canStart.value) return
+  busy.value = action
   error.value = ''
-  const started = await (where.value === 'computer' ? startComputer() : startCloud()).catch((failure: unknown) => {
+  const start =
+    action !== 'solo' ? () => saveJob(action) : where.value === 'computer' ? startOnComputer : startInCloud
+  const target = await start().catch((failure: unknown) => {
     error.value = errorMessage(failure)
     return null
   })
-  starting.value = false
-  if (started === null) return
-  showToast(where.value === 'computer' ? 'Agent started on your computer' : 'Cloud agent queued on GitHub', 'success')
+  busy.value = ''
+  if (target === null) return
+  void (where.value === 'computer' ? refreshComputer() : refreshCloud())
+  showToast(ACTIONS[action].done, 'success')
   sheet.value!.close()
-  await router.push({ name: 'agent', params: started })
+  if (action !== 'idea') await router.push(target)
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void start()
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void perform(mainAction.value)
 }
 </script>
 
 <template>
-  <BottomSheet ref="sheet" title="New agent" @close="emit('close')">
-    <form class="form" @submit.prevent="start" @keydown="onKeydown">
+  <BottomSheet ref="sheet" :title="props.job ? 'Set up this idea' : 'New work'" @close="emit('close')">
+    <form class="form" @submit.prevent="perform(mainAction)" @keydown="onKeydown">
       <fieldset class="field">
         <legend class="field-label">Agent</legend>
         <div class="presets" role="radiogroup" aria-label="Ready agents">
           <label v-for="option in PRESETS" :key="option.id" class="preset" :class="{ active: presetId === option.id }">
-            <input v-model="presetId" type="radio" :value="option.id" class="visually-hidden" />
+            <input v-model="presetId" type="radio" name="preset" :value="option.id" class="visually-hidden" />
             <AppIcon :name="option.icon" :size="18" />
             <span>{{ option.name }}</span>
           </label>
@@ -136,20 +203,54 @@ function onKeydown(event: KeyboardEvent): void {
         <textarea v-model="prompt" class="input" rows="4" autofocus :placeholder="preset.placeholder" />
       </label>
 
-      <fieldset class="field">
+      <label v-if="preset.line !== 'never'" class="field">
+        <span class="field-label">Done when</span>
+        <textarea
+          v-model="criteriaText"
+          class="input"
+          rows="3"
+          placeholder="One per line, like:&#10;The login test passes&#10;An empty password shows an error"
+        />
+        <span class="field-help">
+          {{
+            onLine
+              ? 'The bar the work is checked against. Leave it empty and the planner drafts it for you to approve.'
+              : 'Optional. The agent checks its own work against this list.'
+          }}
+        </span>
+      </label>
+
+      <fieldset v-if="!props.job" class="field">
         <legend class="field-label">Where should it run?</legend>
-        <div class="segmented" role="radiogroup">
-          <label :class="{ active: where === 'computer', disabled: !hasComputer }">
-            <input v-model="where" type="radio" value="computer" :disabled="!hasComputer" class="visually-hidden" />
-            <AppIcon name="computer" :size="18" /> Computer
-          </label>
-          <label :class="{ active: where === 'cloud', disabled: !hasCloud }">
-            <input v-model="where" type="radio" value="cloud" :disabled="!hasCloud" class="visually-hidden" />
-            <AppIcon name="cloud" :size="18" /> Cloud
-          </label>
-        </div>
+        <SegmentedChoice
+          v-model="where"
+          label="Where should it run?"
+          :options="[
+            { value: 'computer', label: 'Computer', icon: 'computer', disabled: !hasComputer },
+            { value: 'cloud', label: 'Cloud', icon: 'cloud', disabled: !hasCloud },
+          ]"
+        />
         <span v-if="!hasComputer || !hasCloud" class="field-help">
           {{ !hasComputer ? 'Connect your computer' : 'Connect the cloud' }} in Settings to use both.
+        </span>
+      </fieldset>
+
+      <fieldset v-if="lineAvailable && !props.job" class="field">
+        <legend class="field-label">How should it run?</legend>
+        <SegmentedChoice
+          v-model="way"
+          label="How should it run?"
+          :options="[
+            { value: 'line', label: 'Factory line', icon: 'list' },
+            { value: 'solo', label: 'One agent', icon: 'bot' },
+          ]"
+        />
+        <span class="field-help">
+          {{
+            onLine
+              ? 'Plan, build, a separate check against your list, then your call. It runs Claude two or three times or more.'
+              : 'One agent works until it stops. Nobody checks it afterwards.'
+          }}
         </span>
       </fieldset>
 
@@ -176,10 +277,36 @@ function onKeydown(event: KeyboardEvent): void {
       <details class="advanced">
         <summary><AppIcon name="chevron-down" :size="16" /> Options</summary>
         <div class="advanced-body">
+          <template v-if="onLine">
+            <label class="field">
+              <span class="field-label">Check command</span>
+              <input
+                v-model="checkCommand"
+                class="input mono"
+                autocapitalize="off"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="npm test"
+              />
+              <span class="field-help">
+                Runs on your computer before the checker and uses no Claude. If it fails, the work goes straight back.
+              </span>
+            </label>
+            <label class="field">
+              <span class="field-label">Automatic fixes</span>
+              <select v-model.number="autoFixes" class="input">
+                <option :value="0">None, ask me first</option>
+                <option :value="1">Once, then ask me</option>
+                <option :value="2">Twice, then ask me</option>
+                <option :value="3">Three times, then ask me</option>
+              </select>
+              <span class="field-help">How often a failed check goes back to the builder before it's your call.</span>
+            </label>
+          </template>
           <label class="field">
             <span class="field-label">Permissions</span>
             <select v-model="mode" class="input">
-              <option v-for="option in MODES[where]" :key="option.value" :value="option.value">{{ option.label }}</option>
+              <option v-for="option in modeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
             </select>
             <span class="field-help">{{ modeHelp }}</span>
           </label>
@@ -192,11 +319,19 @@ function onKeydown(event: KeyboardEvent): void {
 
       <p v-if="error" class="field-error" role="alert">{{ error }}</p>
 
-      <button type="submit" class="btn btn-primary start" :disabled="!canStart">
-        <span v-if="starting" class="spinner" aria-hidden="true" />
-        <AppIcon v-else name="send" :size="18" />
-        {{ starting ? 'Starting…' : 'Start agent' }}
-      </button>
+      <div class="finish">
+        <button type="submit" class="btn btn-primary start" :disabled="!canStart">
+          <span v-if="busy === mainAction" class="spinner" aria-hidden="true" />
+          <AppIcon v-else name="send" :size="18" />
+          {{ busy === mainAction ? ACTIONS[mainAction].busy : ACTIONS[mainAction].label }}
+        </button>
+        <div v-if="onLine" class="others">
+          <button v-if="mainAction === 'build'" type="button" class="btn" :disabled="!canStart" @click="perform('plan')">
+            {{ ACTIONS.plan.label }}
+          </button>
+          <button type="button" class="btn" :disabled="!hasTask" @click="perform('idea')">{{ ACTIONS.idea.label }}</button>
+        </div>
+      </div>
     </form>
   </BottomSheet>
 </template>
@@ -218,45 +353,6 @@ fieldset {
 legend {
   padding: 0;
   margin-bottom: var(--s2);
-}
-
-.segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--s1);
-  padding: var(--s1);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-}
-
-.segmented label {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s2);
-  min-height: 40px;
-  border-radius: 6px;
-  font-size: var(--text-small);
-  font-weight: 500;
-  color: var(--text-2);
-  cursor: pointer;
-  transition: background var(--normal) var(--ease), color var(--normal);
-}
-
-.segmented label.active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
-}
-
-.segmented label.disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.segmented label:has(input:focus-visible) {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 
 .advanced summary {
@@ -326,8 +422,20 @@ legend {
   outline-offset: 2px;
 }
 
+.finish {
+  display: grid;
+  gap: var(--s2);
+}
+
 .start {
   min-height: 52px;
   font-size: var(--text-body);
+}
+
+.others {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--s2);
 }
 </style>

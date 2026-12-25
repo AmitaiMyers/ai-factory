@@ -10,7 +10,7 @@ prints a pairing link and QR code for your phone.
 Options:
     --root FOLDER  let agents work in folders under FOLDER (saved; default: your home folder)
     --new-token    make a new token (every paired device must pair again)
-    --rebuild      rebuild the dashboard that the runner serves
+    --rebuild      rebuild the dashboard that the runner serves, even if it is up to date
 """
 
 import argparse
@@ -29,6 +29,7 @@ VENV_DIR = RUNNER_DIR / ".venv"
 REQUIREMENTS = RUNNER_DIR / "requirements.txt"
 REQUIREMENTS_STAMP = VENV_DIR / ".requirements.sha256"
 DASHBOARD_DIR = REPO_DIR / "dashboard"
+DASHBOARD_STAMP = DASHBOARD_DIR / "dist" / ".source.sha256"
 PAGES_URL = "https://amitaimyers.github.io/ai-factory/"
 TAILSCALE_PATHS = (
     "tailscale",
@@ -62,18 +63,30 @@ def ensure_venv() -> None:
     REQUIREMENTS_STAMP.write_text(wanted)
 
 
+def dashboard_fingerprint() -> str:
+    """Changes whenever the dashboard's source does, so an update is rebuilt and never served stale."""
+    sources = sorted(path for path in (DASHBOARD_DIR / "src").rglob("*") if path.is_file())
+    sources += [DASHBOARD_DIR / "package-lock.json", DASHBOARD_DIR / "vite.config.ts", DASHBOARD_DIR / "index.html"]
+    digest = hashlib.sha256()
+    for path in sources:
+        digest.update(path.relative_to(DASHBOARD_DIR).as_posix().encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
 def ensure_dashboard(rebuild: bool) -> None:
-    dist = DASHBOARD_DIR / "dist"
-    if dist.is_dir() and not rebuild:
+    wanted = dashboard_fingerprint()
+    if DASHBOARD_STAMP.exists() and DASHBOARD_STAMP.read_text() == wanted and not rebuild:
         return
     npm = shutil.which("npm")
     if npm is None:
         print("Node.js isn't installed, so the runner won't serve the dashboard itself.")
         print(f"Use the hosted dashboard instead: {PAGES_URL}\n")
         return
-    print("Building the dashboard (first run only)…")
+    print("Building the dashboard (first run, or after an update)…")
     subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=DASHBOARD_DIR, check=True)
     subprocess.run([npm, "run", "build"], cwd=DASHBOARD_DIR, check=True)
+    DASHBOARD_STAMP.write_text(wanted)
 
 
 def find_tailscale() -> str | None:
@@ -145,6 +158,8 @@ def serve(new_token: bool, root: str | None) -> None:
 
     from agents import AgentStore
     from config import load_or_create_config, rotate_token, set_root
+    from jobs import JobLine
+    from playbook import Playbook
     from server import create_app
 
     claude_path = find_claude()
@@ -164,9 +179,12 @@ def serve(new_token: bool, root: str | None) -> None:
         print("Made a new token. Pair your devices again with the new link.")
     version = claude_version(claude_path)
     store = AgentStore(config.agents_dir, claude_path)
-    app = create_app(config, store, version)
+    playbook = Playbook(config.playbook_path)
+    line = JobLine(config.jobs_dir, store, playbook)
+    app = create_app(config, store, line, playbook, version)
     print_pairing(config, version)
     uvicorn.run(app, host="127.0.0.1", port=config.port, log_level="warning")
+    line.stop_commands()
     store.stop_all()
 
 

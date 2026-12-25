@@ -3,7 +3,7 @@ export type IconName =
   | 'plus' | 'settings' | 'back' | 'stop' | 'send' | 'folder' | 'git' | 'cloud' | 'computer'
   | 'check' | 'x' | 'alert' | 'terminal' | 'file' | 'pencil' | 'search' | 'globe' | 'bot'
   | 'list' | 'tool' | 'chevron-right' | 'chevron-down' | 'trash' | 'external' | 'user'
-  | 'spark' | 'clock' | 'arrow-down' | 'up'
+  | 'spark' | 'clock' | 'arrow-down' | 'up' | 'bulb' | 'users' | 'help' | 'refresh'
 
 export const iconPaths: Record<IconName, string[]> = {
   plus: ['M12 5v14', 'M5 12h14'],
@@ -38,4 +38,8 @@ export const iconPaths: Record<IconName, string[]> = {
   clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M12 6v6l4 2'],
   'arrow-down': ['M12 5v14', 'M19 12l-7 7-7-7'],
   up: ['M12 19V5', 'M5 12l7-7 7 7'],
+  bulb: ['M9 18h6', 'M10 22h4', 'M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2Z'],
+  users: ['M16 21v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M22 21v-1a5 5 0 0 0-3.8-4.8', 'M16 3.2a4 4 0 0 1 0 7.6'],
+  help: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4', 'M12 17h.01'],
+  refresh: ['M21 12a9 9 0 1 1-2.6-6.4L21 8', 'M21 3v5h-5'],
 }

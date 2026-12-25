@@ -2,7 +2,6 @@ name: Tests
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -69,3 +68,27 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+
+  # The whole factory line in a real browser: built dashboard, real runner, fake Claude.
+  line-in-chrome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci && npm run build
+        working-directory: dashboard
+      - run: pip install -r runner/requirements-dev.txt playwright
+      - run: python runner/tests/e2e_line.py screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: line-screenshots
+          path: screenshots
+          retention-days: 14

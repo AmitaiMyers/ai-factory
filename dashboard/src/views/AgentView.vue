@@ -3,10 +3,11 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AgentTimeline from '../components/AgentTimeline.vue'
 import AppIcon from '../components/AppIcon.vue'
+import PageBar from '../components/PageBar.vue'
 import StatusPill from '../components/StatusPill.vue'
 import { refreshComputer } from '../lib/agentsStore'
 import { baseName, relativeTime } from '../lib/format'
-import { presetById } from '../lib/presets'
+import { agentName } from '../lib/presets'
 import { errorMessage } from '../lib/http'
 import { showToast } from '../lib/toast'
 import type { Where } from '../lib/types'
@@ -76,20 +77,12 @@ function onFollowUpKey(event: KeyboardEvent): void {
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) void onSend()
 }
 
-function back(): void {
-  if (window.history.state?.back) router.back()
-  else void router.push({ name: 'home' })
-}
 </script>
 
 <template>
-  <header class="topbar">
-    <button type="button" class="btn btn-ghost btn-icon" aria-label="Back to agents" @click="back">
-      <AppIcon name="back" />
-    </button>
-    <h1 class="title">{{ agent?.title ?? 'Agent' }}</h1>
+  <PageBar :title="agent?.title ?? 'Agent'">
     <StatusPill v-if="agent" :status="agent.status" />
-  </header>
+  </PageBar>
 
   <main class="page">
     <section v-if="agent" class="meta" aria-label="Details">
@@ -98,7 +91,7 @@ function back(): void {
         <span class="mono" :title="locationLabel">{{ props.where === 'computer' ? baseName(locationLabel) : locationLabel }}</span>
       </span>
       <span class="meta-item">Started {{ relativeTime(agent.createdAt) }}</span>
-      <span v-if="agent.preset" class="meta-item">{{ presetById(agent.preset).name }}</span>
+      <span v-if="agent.preset" class="meta-item">{{ agentName(agent.preset) }}</span>
       <span v-if="agent.turns" class="meta-item">{{ agent.turns }} turns</span>
       <span v-if="connectionLabel" class="meta-item connection" :class="connection">
         <span class="conn-dot" aria-hidden="true" />{{ connectionLabel }}
@@ -106,8 +99,11 @@ function back(): void {
       <a v-if="agent.runUrl" class="meta-item" :href="agent.runUrl" target="_blank" rel="noopener">
         GitHub run <AppIcon name="external" :size="13" />
       </a>
+      <RouterLink v-if="agent.jobId" class="meta-item" :to="{ name: 'job', params: { id: agent.jobId } }">
+        Part of a job <AppIcon name="chevron-right" :size="13" />
+      </RouterLink>
       <button
-        v-if="props.where === 'computer' && !isActive"
+        v-else-if="props.where === 'computer' && !isActive"
         type="button"
         class="meta-item linkish danger"
         :disabled="busy !== ''"
@@ -117,10 +113,10 @@ function back(): void {
       </button>
     </section>
 
-    <div v-if="error" class="banner" role="alert">
+    <div v-if="error" class="banner tone-danger" role="alert">
       <AppIcon name="alert" :size="16" /><span>{{ error }}</span>
     </div>
-    <div v-else-if="agent?.error && agent.status === 'failed'" class="banner" role="status">
+    <div v-else-if="agent?.error && agent.status === 'failed'" class="banner tone-danger" role="status">
       <AppIcon name="alert" :size="16" /><span>{{ agent.error }}</span>
     </div>
 
@@ -131,7 +127,7 @@ function back(): void {
     <AgentTimeline v-else :events="events" :running="isLive" :dropped="dropped" />
   </main>
 
-  <footer v-if="agent" class="composer">
+  <footer v-if="agent" class="page-footer">
     <template v-if="isActive">
       <p class="hint">{{ agent.status === 'queued' ? 'Waiting for GitHub to start the run…' : 'The agent is working.' }}</p>
       <button type="button" class="btn btn-danger" :disabled="busy !== ''" @click="onStop">
@@ -157,6 +153,8 @@ function back(): void {
       </button>
     </form>
 
+    <RouterLink v-else-if="agent.jobId" class="btn" :to="{ name: 'job', params: { id: agent.jobId } }">Open its job</RouterLink>
+
     <p v-else class="hint">
       {{ props.where === 'cloud' ? 'Cloud agents run once. Start a new agent to continue the work.' : 'This agent can’t take more messages.' }}
     </p>
@@ -164,38 +162,6 @@ function back(): void {
 </template>
 
 <style scoped>
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: calc(var(--s2) + var(--safe-top)) calc(var(--s4) + var(--safe-right)) var(--s2) calc(var(--s2) + var(--safe-left));
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-}
-
-.title {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--text-body);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.page {
-  width: 100%;
-  max-width: var(--content-width);
-  margin: 0 auto;
-  padding: var(--s3) calc(var(--s4) + var(--safe-right)) calc(120px + var(--safe-bottom)) calc(var(--s4) + var(--safe-left));
-  display: grid;
-  gap: var(--s4);
-}
-
 .meta {
   display: flex;
   flex-wrap: wrap;
@@ -244,45 +210,9 @@ a.meta-item {
   background: var(--warning);
 }
 
-.banner {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s2);
-  padding: var(--s3);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
-  font-size: var(--text-small);
-}
-
-.banner svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--danger);
-}
-
 .loading {
   display: grid;
   gap: var(--s3);
-}
-
-.composer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  max-width: var(--content-width);
-  margin: 0 auto;
-  padding: var(--s3) calc(var(--s4) + var(--safe-right)) calc(var(--s3) + var(--safe-bottom)) calc(var(--s4) + var(--safe-left));
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid var(--border);
 }
 
 .hint {

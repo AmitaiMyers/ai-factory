@@ -23,9 +23,76 @@ export interface AgentSummary {
   runUrl: string
   /** Ready agent id ('' for custom). */
   preset: string
+  /** The factory job this agent works for ('' when you started it on its own). */
+  jobId: string
   /** Computer agents can take a follow-up message once they've stopped working. */
   canFollowUp: boolean
 }
+
+export type JobStage =
+  | 'idea'
+  | 'planning'
+  | 'plan_ready'
+  | 'building'
+  | 'checking'
+  | 'decide'
+  | 'accepted'
+  | 'stuck'
+
+/** What you decide about a job (JobSetup in runner/jobs.py). Fixed once the build starts. */
+export interface JobSetup {
+  prompt: string
+  cwd: string
+  preset: string
+  role_prompt: string
+  disallowed_tools: string[]
+  permission_mode: string
+  model: string
+  criteria: string[]
+  check_command: string
+  auto_fixes: number
+  needs_judgment: boolean | null
+  is_ready: boolean | null
+}
+
+export interface JobCheck {
+  text: string
+  result: 'met' | 'not_met' | 'unsure'
+  evidence: string
+}
+
+/** A job on the factory line, exactly as the runner reports it (Job in runner/jobs.py). Times are in seconds. */
+export interface Job {
+  id: string
+  title: string
+  setup: JobSetup
+  stage: JobStage
+  created_at: number
+  updated_at: number
+  plan: string
+  agent_version: number
+  planner_id: string
+  builder_id: string
+  checker_id: string
+  checks: JobCheck[]
+  problems: string[]
+  fixes_used: number
+  send_backs: string[]
+  stuck_stage: JobStage | ''
+  error: string
+  history: Array<{ at: number; text: string; detail: string }>
+  /** The agent working on it right now ('' when none is). */
+  agent_id: string
+  activity: string
+}
+
+export interface PlaybookEntry {
+  rules: string
+  versions: Array<{ number: number; rules: string; created_at: number }>
+}
+
+/** House rules and versions per ready agent id. */
+export type Playbook = Record<string, PlaybookEntry>
 
 /** One line of Claude Code's stream-json output (or one the runner added), with its position. */
 export interface FeedEvent {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
+import PageBar from '../components/PageBar.vue'
 import { github } from '../lib/githubApi'
 import { errorMessage } from '../lib/http'
 import { runner } from '../lib/runnerApi'
@@ -47,12 +48,7 @@ function forgetCloud(): void {
 </script>
 
 <template>
-  <header class="topbar">
-    <RouterLink class="btn btn-ghost btn-icon" :to="{ name: 'home' }" aria-label="Back to agents">
-      <AppIcon name="back" />
-    </RouterLink>
-    <h1>Settings</h1>
-  </header>
+  <PageBar title="Settings" />
 
   <main class="page">
     <section id="computer" class="card section" aria-labelledby="computer-title">
@@ -167,28 +163,6 @@ function forgetCloud(): void {
 </template>
 
 <style scoped>
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: calc(var(--s2) + var(--safe-top)) var(--s4) var(--s2) calc(var(--s2) + var(--safe-left));
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.page {
-  width: 100%;
-  max-width: var(--content-width);
-  margin: 0 auto;
-  padding: var(--s2) calc(var(--s4) + var(--safe-right)) calc(var(--s6) + var(--safe-bottom)) calc(var(--s4) + var(--safe-left));
-  display: grid;
-  gap: var(--s4);
-}
-
 .section {
   display: grid;
   gap: var(--s4);

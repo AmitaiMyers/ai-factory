@@ -29,6 +29,8 @@ def factory(tmp_path, monkeypatch):
 
     from agents import AgentStore
     from config import load_or_create_config, save_config
+    from jobs import JobLine
+    from playbook import Playbook
     from server import create_app
 
     monkeypatch.setenv("AI_FACTORY_HOME", str(tmp_path / "home"))
@@ -39,7 +41,10 @@ def factory(tmp_path, monkeypatch):
     config.root = str(work)
     save_config(config)
     store = AgentStore(config.agents_dir, FAKE_CLAUDE)
-    client = TestClient(create_app(config, store, "fake 1.0"))
+    playbook = Playbook(config.playbook_path)
+    line = JobLine(config.jobs_dir, store, playbook)
+    client = TestClient(create_app(config, store, line, playbook, "fake 1.0"))
     client.headers["Authorization"] = f"Bearer {config.token}"
     yield client, store, work
+    line.stop_commands()
     store.stop_all()

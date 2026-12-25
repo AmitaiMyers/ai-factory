@@ -2,30 +2,49 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AgentCard from '../components/AgentCard.vue'
 import AppIcon from '../components/AppIcon.vue'
+import JobCard from '../components/JobCard.vue'
 import NewAgentSheet from '../components/NewAgentSheet.vue'
-import { agentsState, allAgents, startPolling } from '../lib/agentsStore'
+import UpdateRunner from '../components/UpdateRunner.vue'
+import { agentsState, soloAgents, startPolling } from '../lib/agentsStore'
+import { workItems, type WorkItem } from '../lib/jobs'
 import { hasCloud, hasComputer } from '../lib/settings'
-import type { AgentSummary } from '../lib/types'
 
-type Filter = 'all' | 'running' | 'computer' | 'cloud'
+type Filter = 'all' | WorkItem['group'] | WorkItem['where']
+
+interface FilterOption {
+  value: Filter
+  label: string
+  empty: string
+  match: (item: WorkItem) => boolean
+}
 
 const filter = ref<Filter>('all')
 const creating = ref(false)
 const now = ref(Date.now())
 
-const filters: Array<{ value: Filter; label: string; match: (agent: AgentSummary) => boolean }> = [
-  { value: 'all', label: 'All', match: () => true },
-  { value: 'running', label: 'Running', match: (agent) => agent.status === 'running' || agent.status === 'queued' },
-  { value: 'computer', label: 'Computer', match: (agent) => agent.where === 'computer' },
-  { value: 'cloud', label: 'Cloud', match: (agent) => agent.where === 'cloud' },
+const GROUP_FILTERS: FilterOption[] = [
+  { value: 'all', label: 'All', empty: 'Nothing here yet. Start your first job with the button below.', match: () => true },
+  { value: 'needs-you', label: 'Needs you', empty: 'Nothing is waiting for you.', match: (item) => item.group === 'needs-you' },
+  { value: 'working', label: 'Working', empty: 'No agent is working right now.', match: (item) => item.group === 'working' },
+  { value: 'idea', label: 'Ideas', empty: 'No ideas saved. Tap New work, then Save as idea.', match: (item) => item.group === 'idea' },
+  { value: 'done', label: 'Done', empty: 'Nothing finished yet.', match: (item) => item.group === 'done' },
+]
+const PLACE_FILTERS: FilterOption[] = [
+  { value: 'computer', label: 'Computer', empty: 'Nothing on your computer.', match: (item) => item.where === 'computer' },
+  { value: 'cloud', label: 'Cloud', empty: 'Nothing in the cloud.', match: (item) => item.where === 'cloud' },
 ]
 
-const counts = computed(() =>
-  Object.fromEntries(filters.map((option) => [option.value, allAgents.value.filter(option.match).length])),
-)
-const visible = computed(() => allAgents.value.filter(filters.find((option) => option.value === filter.value)!.match))
 const connectedAny = computed(() => hasComputer.value || hasCloud.value)
 const loaded = computed(() => agentsState.computerLoaded && agentsState.cloudLoaded)
+const items = computed(() => workItems(agentsState.jobs, soloAgents.value))
+const filters = computed(() =>
+  [...GROUP_FILTERS, ...(hasComputer.value && hasCloud.value ? PLACE_FILTERS : [])].map((option) => ({
+    ...option,
+    count: items.value.filter(option.match).length,
+  })),
+)
+const active = computed(() => filters.value.find((option) => option.value === filter.value)!)
+const visible = computed(() => items.value.filter(active.value.match))
 
 let stopPolling = () => {}
 let clock = 0
@@ -45,9 +64,14 @@ onBeforeUnmount(() => {
       <span class="logo" aria-hidden="true"><AppIcon name="spark" :size="18" /></span>
       <h1>AI Factory</h1>
     </div>
-    <RouterLink class="btn btn-ghost btn-icon" :to="{ name: 'settings' }" aria-label="Settings">
-      <AppIcon name="settings" />
-    </RouterLink>
+    <nav class="places" aria-label="Pages">
+      <RouterLink v-if="hasComputer" class="btn btn-ghost btn-icon" :to="{ name: 'team' }" aria-label="Your agents: scores and house rules">
+        <AppIcon name="users" />
+      </RouterLink>
+      <RouterLink class="btn btn-ghost btn-icon" :to="{ name: 'settings' }" aria-label="Settings">
+        <AppIcon name="settings" />
+      </RouterLink>
+    </nav>
   </header>
 
   <main class="page">
@@ -73,16 +97,18 @@ onBeforeUnmount(() => {
     </section>
 
     <template v-else>
-      <div v-if="agentsState.computerError" class="banner" role="status">
+      <div v-if="agentsState.computerError" class="banner tone-warning" role="status">
         <AppIcon name="computer" :size="16" />
         <span>{{ agentsState.computerError }}</span>
       </div>
-      <div v-if="agentsState.cloudError" class="banner" role="status">
+      <div v-if="agentsState.cloudError" class="banner tone-warning" role="status">
         <AppIcon name="cloud" :size="16" />
         <span>{{ agentsState.cloudError }}</span>
       </div>
 
-      <nav class="filters" aria-label="Filter agents">
+      <UpdateRunner v-if="agentsState.runnerOutdated" />
+
+      <nav class="filters" aria-label="Filter">
         <button
           v-for="option in filters"
           :key="option.value"
@@ -91,26 +117,29 @@ onBeforeUnmount(() => {
           :aria-pressed="filter === option.value"
           @click="filter = option.value"
         >
-          {{ option.label }}<span class="count">{{ counts[option.value] }}</span>
+          {{ option.label }}<span class="count">{{ option.count }}</span>
         </button>
       </nav>
 
-      <div v-if="!loaded && allAgents.length === 0" class="list" aria-busy="true">
+      <div v-if="!loaded && items.length === 0" class="list" aria-busy="true">
         <div v-for="n in 3" :key="n" class="skeleton" style="height: 112px" />
       </div>
 
       <p v-else-if="visible.length === 0" class="empty">
-        {{ filter === 'all' ? 'No agents yet. Start your first one with the button below.' : 'Nothing here right now.' }}
+        {{ active.empty }}
       </p>
 
       <TransitionGroup v-else name="list" tag="div" class="list">
-        <AgentCard v-for="agent in visible" :key="agent.key" :agent="agent" :now="now" />
+        <template v-for="item in visible" :key="item.key">
+          <JobCard v-if="item.kind === 'job'" :job="item.job" :now="now" />
+          <AgentCard v-else :agent="item.agent" :now="now" />
+        </template>
       </TransitionGroup>
     </template>
   </main>
 
   <button v-if="connectedAny" type="button" class="fab btn btn-primary" @click="creating = true">
-    <AppIcon name="plus" :size="22" /> New agent
+    <AppIcon name="plus" :size="22" /> New work
   </button>
 
   <NewAgentSheet v-if="creating" @close="creating = false" />
@@ -144,15 +173,6 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   background: var(--primary);
   color: var(--on-primary);
-}
-
-.page {
-  width: 100%;
-  max-width: var(--content-width);
-  margin: 0 auto;
-  padding: var(--s2) calc(var(--s4) + var(--safe-right)) calc(110px + var(--safe-bottom)) calc(var(--s4) + var(--safe-left));
-  display: grid;
-  gap: var(--s4);
 }
 
 .onboarding {
@@ -195,32 +215,24 @@ onBeforeUnmount(() => {
   color: var(--text-2);
 }
 
-.banner {
+.places {
   display: flex;
-  align-items: flex-start;
-  gap: var(--s2);
-  padding: var(--s3);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border));
-  font-size: var(--text-small);
-}
-
-.banner svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--warning);
 }
 
 .filters {
   display: flex;
   gap: var(--s2);
+  /* Scrolls edge to edge, so a cut-off chip shows there is more. */
+  margin: 0 calc(var(--s4) * -1);
+  padding: 0 var(--s4);
   overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .filter {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: 6px;
   min-height: 36px;
   padding: 0 var(--s3);

@@ -191,6 +191,62 @@ textarea.input {
   padding: var(--s4);
 }
 
+/* ---- Page layout, banners and tones ------------------------------------------ */
+
+.page {
+  width: 100%;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  /* Room for the floating button or the sticky footer. */
+  padding: var(--s3) calc(var(--s4) + var(--safe-right)) calc(120px + var(--safe-bottom)) calc(var(--s4) + var(--safe-left));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+}
+
+.page-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: var(--s3) calc(var(--s4) + var(--safe-right)) calc(var(--s3) + var(--safe-bottom)) calc(var(--s4) + var(--safe-left));
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+}
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tone) 11%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, var(--border));
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.banner > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--tone);
+}
+
+.tone-quiet { --tone: var(--text-2); }
+.tone-live { --tone: var(--live); }
+.tone-warning { --tone: var(--warning); }
+.tone-success { --tone: var(--success); }
+.tone-danger { --tone: var(--danger); }
+
 /* ---- Spinner --------------------------------------------------------------- */
 
 .spinner {

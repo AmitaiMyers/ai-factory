@@ -14,6 +14,8 @@ export interface Settings {
   githubRepo: string
   githubToken: string
   recentFolders: string[]
+  /** The check command you last used in each folder. */
+  checkCommands: Record<string, string>
   /** Cloud agents you started that GitHub hasn't listed yet. */
   pendingCloud: PendingCloudAgent[]
 }
@@ -38,6 +40,7 @@ function defaults(): Settings {
     githubRepo: DEFAULT_REPO,
     githubToken: '',
     recentFolders: [],
+    checkCommands: {},
     pendingCloud: [],
   }
 }

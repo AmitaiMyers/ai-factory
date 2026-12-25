@@ -28,6 +28,14 @@ class Config:
     def agents_dir(self) -> Path:
         return factory_home() / "agents"
 
+    @property
+    def jobs_dir(self) -> Path:
+        return factory_home() / "jobs"
+
+    @property
+    def playbook_path(self) -> Path:
+        return factory_home() / "playbook.json"
+
 
 def config_path() -> Path:
     return factory_home() / "config.json"

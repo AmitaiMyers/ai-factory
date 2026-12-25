@@ -1,6 +1,6 @@
 import { requestJson } from './http'
 import { normalizeUrl, settings } from './settings'
-import type { AgentDetail, AgentStatus, AgentSummary, FeedEvent } from './types'
+import type { AgentDetail, AgentStatus, AgentSummary, FeedEvent, Job, JobSetup, Playbook, PlaybookEntry } from './types'
 
 /** The agent as the runner on your computer reports it (runner/agents.py → Agent). */
 export interface RunnerAgent {
@@ -19,6 +19,8 @@ export interface RunnerAgent {
   last_activity: string
   error: string
   preset: string
+  /** Missing from runners older than 1.1. */
+  job_id?: string
 }
 
 export interface RunnerHealth {
@@ -94,8 +96,27 @@ export function toSummary(raw: RunnerAgent): AgentSummary {
     error: raw.error,
     runUrl: '',
     preset: raw.preset,
-    canFollowUp: raw.status !== 'running' && raw.session_id !== '',
+    jobId: raw.job_id ?? '',
+    canFollowUp: raw.status !== 'running' && raw.session_id !== '' && !raw.job_id,
   }
+}
+
+function send<T>(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+  return call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+}
+
+export type JobAction = 'plan' | 'build' | 'accept' | 'retry' | 'stop'
+
+export const runnerJobs = {
+  list: () => call<Job[]>('/api/jobs'),
+  get: (id: string) => call<Job>(`/api/jobs/${id}`),
+  add: (setup: JobSetup) => send<Job>('POST', '/api/jobs', setup),
+  update: (id: string, setup: JobSetup) => send<Job>('PUT', `/api/jobs/${id}`, setup),
+  act: (id: string, action: JobAction) => send<Job>('POST', `/api/jobs/${id}/${action}`),
+  sendBack: (id: string, note: string) => send<Job>('POST', `/api/jobs/${id}/send-back`, { note }),
+  remove: (id: string) => call<void>(`/api/jobs/${id}`, { method: 'DELETE' }),
+  playbook: () => call<Playbook>('/api/playbook'),
+  setRules: (preset: string, rules: string) => send<PlaybookEntry>('PUT', `/api/playbook/${preset}`, { rules }),
 }
 
 export const runner = {

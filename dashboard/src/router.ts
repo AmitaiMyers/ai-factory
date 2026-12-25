@@ -12,6 +12,8 @@ export const router = createRouter({
       component: () => import('./views/AgentView.vue'),
       props: true,
     },
+    { path: '/jobs/:id', name: 'job', component: () => import('./views/JobView.vue'), props: true },
+    { path: '/team', name: 'team', component: () => import('./views/TeamView.vue') },
     { path: '/settings', name: 'settings', component: () => import('./views/SettingsView.vue') },
     { path: '/pair', name: 'pair', component: () => import('./views/PairView.vue') },
     { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },

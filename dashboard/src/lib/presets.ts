@@ -16,6 +16,8 @@ export interface AgentPreset {
   systemPrompt: string
   /** Tools this agent may not use, e.g. edits for read-only agents. */
   disallowedTools: string[]
+  /** Whether its work goes down the factory line (plan, build, check, your call). Read-only agents just answer. */
+  line: 'default' | 'optional' | 'never'
 }
 
 const READ_ONLY = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit']
@@ -28,6 +30,7 @@ export const CUSTOM_PRESET: AgentPreset = {
   placeholder: 'Fix the failing tests in the API and explain what was wrong',
   systemPrompt: '',
   disallowedTools: [],
+  line: 'optional',
 }
 
 export const PRESETS: AgentPreset[] = [
@@ -45,6 +48,7 @@ export const PRESETS: AgentPreset[] = [
 4. Verify. Run the reproduction and the related tests, and show the output.
 Finish with: the cause in one or two sentences, the files you changed, and the test output that proves the fix.`,
     disallowedTools: [],
+    line: 'default',
   },
   {
     id: 'feature-builder',
@@ -60,6 +64,7 @@ Finish with: the cause in one or two sentences, the files you changed, and the t
 5. If this is a git repository, commit the work on a new branch named ai-factory/<short-topic> with a clear message. Do not push unless the task asks for it.
 Finish with what you built, the files changed, how you verified it, and anything left open.`,
     disallowedTools: [],
+    line: 'default',
   },
   {
     id: 'code-reviewer',
@@ -74,6 +79,7 @@ Check each finding by reading the code it depends on, and say when you are unsur
 For each finding give: file and line, severity (bug, risk or nit), what goes wrong and when, and a concrete fix.
 Finish with a one-line verdict: ready to merge, or what must change first.`,
     disallowedTools: READ_ONLY,
+    line: 'never',
   },
   {
     id: 'test-writer',
@@ -87,6 +93,7 @@ Finish with a one-line verdict: ready to merge, or what must change first.`,
 3. Run the new tests and the existing suite, and show the output.
 Finish with the tests you added and what each one checks.`,
     disallowedTools: [],
+    line: 'default',
   },
   {
     id: 'explainer',
@@ -98,6 +105,7 @@ Finish with the tests you added and what each one checks.`,
 Explore only as much as the question needs. Give the answer first, then explain it, citing file paths and line numbers for each claim.
 If the code does not settle something, say so instead of guessing.`,
     disallowedTools: READ_ONLY,
+    line: 'never',
   },
   {
     id: 'docs-writer',
@@ -109,8 +117,16 @@ If the code does not settle something, say so instead of guessing.`,
 Change only documentation files. Keep the existing tone and structure: fix what is wrong or missing instead of rewriting what is fine.
 Finish with a list of what you changed and why.`,
     disallowedTools: [],
+    line: 'default',
   },
 ]
+
+/** The factory's own stations (runner/stations.py); you don't pick these yourself. */
+const STATION_NAMES: Record<string, string> = { planner: 'Planner', checker: 'Checker' }
+
+export function agentName(id: string): string {
+  return STATION_NAMES[id] ?? presetById(id).name
+}
 
 export function presetById(id: string): AgentPreset {
   return PRESETS.find((preset) => preset.id === id) ?? CUSTOM_PRESET

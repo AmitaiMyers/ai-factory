@@ -148,6 +148,7 @@ export function cloudSummary(
     error: status === 'failed' && !feed?.result ? 'The run failed. Open it on GitHub to see why.' : '',
     runUrl: run?.html_url ?? feed?.run_url ?? '',
     preset: feed?.preset ?? pending?.preset ?? '',
+    jobId: '',
     canFollowUp: false,
   }
 }

@@ -1,9 +1,9 @@
 import { computed, reactive } from 'vue'
+import { ApiError, errorMessage } from './http'
 import { cloudSummary, github, agentIdFromRunTitle, type CloudFeed } from './githubApi'
-import { errorMessage } from './http'
-import { runner } from './runnerApi'
+import { runner, runnerJobs } from './runnerApi'
 import { hasCloud, hasComputer, settings } from './settings'
-import type { AgentSummary } from './types'
+import type { AgentSummary, Job } from './types'
 
 const COMPUTER_POLL_MS = 4000
 const CLOUD_POLL_MS = 8000
@@ -12,8 +12,11 @@ const PENDING_TTL_MS = 15 * 60_000
 
 interface State {
   computer: AgentSummary[]
+  jobs: Job[]
   cloud: AgentSummary[]
   computerError: string
+  /** The runner answers but is older than the factory line. */
+  runnerOutdated: boolean
   cloudError: string
   computerLoaded: boolean
   cloudLoaded: boolean
@@ -21,8 +24,10 @@ interface State {
 
 export const agentsState = reactive<State>({
   computer: [],
+  jobs: [],
   cloud: [],
   computerError: '',
+  runnerOutdated: false,
   cloudError: '',
   computerLoaded: false,
   cloudLoaded: false,
@@ -31,20 +36,35 @@ export const agentsState = reactive<State>({
 /** Latest feed we've seen per cloud agent id; feeds stop updating once an agent ends. */
 const feedCache = new Map<string, CloudFeed>()
 
-export const allAgents = computed(() =>
-  [...agentsState.computer, ...agentsState.cloud].sort((a, b) => b.createdAt - a.createdAt),
+/** Agents you started on their own. A job's agents show inside their job. */
+export const soloAgents = computed(() =>
+  [...agentsState.computer, ...agentsState.cloud].filter((agent) => agent.jobId === ''),
 )
+
+/** Runners older than 1.1 have no jobs route and answer 404. */
+async function loadJobs(): Promise<{ jobs: Job[]; outdated: boolean }> {
+  return runnerJobs
+    .list()
+    .then((jobs) => ({ jobs, outdated: false }))
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) return { jobs: [], outdated: true }
+      throw error
+    })
+}
 
 export async function refreshComputer(): Promise<void> {
   if (!hasComputer.value) {
     agentsState.computer = []
+    agentsState.jobs = []
+    agentsState.runnerOutdated = false
     agentsState.computerLoaded = true
     return
   }
-  await runner
-    .list()
-    .then((agents) => {
+  await Promise.all([runner.list(), loadJobs()])
+    .then(([agents, { jobs, outdated }]) => {
       agentsState.computer = agents
+      agentsState.jobs = jobs
+      agentsState.runnerOutdated = outdated
       agentsState.computerError = ''
     })
     .catch((error: unknown) => {

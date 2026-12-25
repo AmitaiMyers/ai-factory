@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -51,6 +52,8 @@ class Agent:
     preset: str = ""
     append_system_prompt: str = ""
     disallowed_tools: list[str] = field(default_factory=list)
+    # The factory job this agent works for ('' when you started it on its own).
+    job_id: str = ""
 
     def summary(self) -> dict:
         return asdict(self)
@@ -93,6 +96,24 @@ def factory_event(subtype: str, **fields) -> dict:
     return {"type": "factory", "subtype": subtype, **fields}
 
 
+def process_group_options() -> dict:
+    """Popen options that let a process be stopped together with everything it started."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+def force_stop(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    if sys.platform == "win32":
+        # Kill the whole tree (cmd.exe wrapper, node, and any command Claude started).
+        # A non-zero exit only means the process ended on its own in the meantime.
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    else:
+        os.killpg(process.pid, signal.SIGTERM)
+
+
 class AgentStore:
     def __init__(self, agents_dir: Path, claude_path: str):
         self.agents_dir = agents_dir
@@ -103,6 +124,8 @@ class AgentStore:
         self._stop_requested: set[str] = set()
         self._result_errors: set[str] = set()
         self._lock = threading.Lock()
+        # Called after an agent ends, once its status and last event are saved (see jobs.py).
+        self.on_finish: Callable[[Agent], None] = lambda agent: None
         self.agents_dir.mkdir(parents=True, exist_ok=True)
         self._load_history()
 
@@ -149,6 +172,16 @@ class AgentStore:
         with self._lock:
             return self._events[agent_id][after:]
 
+    def final_text(self, agent_id: str) -> str:
+        """Claude's answer at the end of its latest turn ('' if it never got that far)."""
+        for event in reversed(self.events_after(agent_id, 0)):
+            data = event["data"]
+            if data["type"] == "factory" and data["subtype"] == "prompt":
+                return ""
+            if data["type"] == "result" and "result" in data and isinstance(data["result"], str):
+                return data["result"]
+        return ""
+
     # ---- actions -----------------------------------------------------------------
 
     def start(
@@ -160,6 +193,7 @@ class AgentStore:
         preset: str = "",
         append_system_prompt: str = "",
         disallowed_tools: list[str] | None = None,
+        job_id: str = "",
     ) -> Agent:
         assert prompt.strip(), "prompt is empty"
         assert permission_mode in PERMISSION_MODES, f"unknown permission mode {permission_mode}"
@@ -178,6 +212,7 @@ class AgentStore:
             preset=preset,
             append_system_prompt=append_system_prompt,
             disallowed_tools=list(disallowed_tools or []),
+            job_id=job_id,
         )
         with self._lock:
             self.agents[agent.id] = agent
@@ -203,7 +238,7 @@ class AgentStore:
         self._stop_requested.add(agent_id)
         # SIGINT ends Claude's turn cleanly so the session can be resumed; SIGTERM would leave it unfinished.
         self._signal(process, signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGINT)
-        timer = threading.Timer(STOP_GRACE_SECONDS, self._force_stop, args=(process,))
+        timer = threading.Timer(STOP_GRACE_SECONDS, force_stop, args=(process,))
         timer.daemon = True
         timer.start()
         return agent
@@ -214,17 +249,6 @@ class AgentStore:
             process.send_signal(sig)
         else:
             os.killpg(process.pid, sig)
-
-    @staticmethod
-    def _force_stop(process: subprocess.Popen) -> None:
-        if process.poll() is not None:
-            return
-        if sys.platform == "win32":
-            # Kill the whole tree (cmd.exe wrapper, node, and any command Claude started).
-            # A non-zero exit only means the process ended on its own in the meantime.
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
-        else:
-            os.killpg(process.pid, signal.SIGTERM)
 
     def delete(self, agent_id: str) -> None:
         agent = self.agents[agent_id]
@@ -270,11 +294,6 @@ class AgentStore:
         self._record(agent, factory_event("prompt", text=prompt))
         if agent.append_system_prompt:
             self._system_prompt_path(agent.id).write_text(agent.append_system_prompt, encoding="utf-8")
-        process_group = (
-            {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
-            if sys.platform == "win32"
-            else {"start_new_session": True}
-        )
         # The prompt goes in on stdin, so a prompt that starts with "-" is never read as a flag.
         process = subprocess.Popen(
             self._command(agent),
@@ -286,7 +305,7 @@ class AgentStore:
             encoding="utf-8",
             errors="replace",
             bufsize=1,
-            **process_group,
+            **process_group_options(),
         )
         process.stdin.write(prompt)
         process.stdin.close()
@@ -352,3 +371,4 @@ class AgentStore:
                 agent.error = f"Claude Code exited with code {return_code}."
             del self._processes[agent.id]
         self._record(agent, factory_event("exit", code=return_code, status=status))
+        self.on_finish(agent)
