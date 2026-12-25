@@ -72,6 +72,8 @@ jobs:
   # The whole factory line in a real browser: built dashboard, real runner, fake Claude.
   line-in-chrome:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -92,3 +94,10 @@ jobs:
           name: line-screenshots
           path: screenshots
           retention-days: 14
+      - name: Keep the screenshots on a temporary branch
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan line-screenshots && git rm -rfq --cached .
+          git add -f screenshots && git commit -qm "Screenshots from the test walk-through" && git push -qf origin line-screenshots
