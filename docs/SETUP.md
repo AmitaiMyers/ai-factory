@@ -24,6 +24,11 @@ Agents can only work in folders under your home folder. To change that, edit `ro
 `~/.ai-factory/config.json` and start the runner again.
 
 Already on the computer? Open the "On this computer" link it prints, and you're done for this device.
+It opens the hosted dashboard and pairs it with the runner at `127.0.0.1`, so it needs neither Tailscale nor Node.
+If the browser asks whether the page may reach apps or devices on your computer or local network, allow it:
+that is the dashboard talking to the runner.
+
+On Windows, `claude` can be the native `claude.exe` or npm's `claude.cmd`; the runner finds either.
 
 ## 2. Reach it from your iPhone with Tailscale
 

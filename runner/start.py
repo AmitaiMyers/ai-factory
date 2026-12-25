@@ -28,7 +28,14 @@ REQUIREMENTS = RUNNER_DIR / "requirements.txt"
 REQUIREMENTS_STAMP = VENV_DIR / ".requirements.sha256"
 DASHBOARD_DIR = REPO_DIR / "dashboard"
 PAGES_URL = "https://amitaimyers.github.io/ai-factory/"
-TAILSCALE_PATHS = ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+TAILSCALE_PATHS = (
+    "tailscale",
+    "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+    r"C:\Program Files\Tailscale\tailscale.exe",
+)
+# On Windows, prefer the native claude.exe; an npm install gives claude.cmd. The bare name can match
+# npm's extensionless shell script, which Windows can't run.
+CLAUDE_NAMES = ("claude.exe", "claude.cmd", "claude") if sys.platform == "win32" else ("claude",)
 
 
 def venv_python() -> Path:
@@ -72,7 +79,8 @@ def find_tailscale() -> str | None:
 
 def tailscale_url(tailscale: str) -> str | None:
     """The https address Tailscale gives this computer, like https://my-mac.tail1234.ts.net"""
-    result = subprocess.run([tailscale, "status", "--json"], capture_output=True, text=True)
+    # Tailscale prints UTF-8; the Windows default code page (e.g. Hebrew) can't decode every device name.
+    result = subprocess.run([tailscale, "status", "--json"], capture_output=True, text=True, encoding="utf-8")
     if result.returncode != 0:
         return None
     status = json.loads(result.stdout)
@@ -90,7 +98,8 @@ def print_pairing(config, claude_version: str) -> None:
     print(f"Claude Code: {claude_version}")
     print(f"Agents can work in folders under: {config.root}")
     print(f"Listening on {local_url}")
-    print(f"On this computer, open: {local_url}/#/pair?runner={local_url}&token={config.token}")
+    # The hosted dashboard can reach 127.0.0.1 directly, so this works without Tailscale or Node.
+    print(f"On this computer, open: {PAGES_URL}#/pair?runner={local_url}&token={config.token}")
     if url is None:
         print("\nTailscale isn't running, so your phone can't reach this runner yet.")
         print("Install Tailscale, sign in, then run this command again. See docs/SETUP.md.\n")
@@ -108,8 +117,18 @@ def print_pairing(config, claude_version: str) -> None:
     print("Keep these links private: they contain your runner token.\n")
 
 
+def find_claude() -> str | None:
+    for name in CLAUDE_NAMES:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
 def claude_version(claude_path: str) -> str:
-    result = subprocess.run([claude_path, "--version"], capture_output=True, text=True, check=True)
+    result = subprocess.run(
+        [claude_path, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True
+    )
     return result.stdout.strip()
 
 
@@ -121,7 +140,7 @@ def serve(new_token: bool) -> None:
     from config import load_or_create_config, rotate_token
     from server import create_app
 
-    claude_path = shutil.which("claude")
+    claude_path = find_claude()
     if claude_path is None:
         sys.exit("Claude Code isn't installed or isn't on your PATH. Install it, run `claude` once to sign in, then try again.")
 
@@ -139,6 +158,8 @@ def serve(new_token: bool) -> None:
 
 def main() -> None:
     assert sys.version_info >= (3, 10), "The runner needs Python 3.10 or newer."
+    # The QR code and links use characters a Windows code page may lack when output is redirected.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     args = set(sys.argv[1:])
     if "--serve" in args:
         serve(new_token="--new-token" in args)

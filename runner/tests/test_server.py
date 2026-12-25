@@ -74,7 +74,7 @@ def test_stop_then_delete(factory):
     agent_id = client.post("/api/agents", json={"prompt": "sleep a while", "cwd": str(work)}).json()["id"]
     assert client.delete(f"/api/agents/{agent_id}").status_code == 409
     assert client.post(f"/api/agents/{agent_id}/stop").status_code == 200
-    wait_for_status(client, agent_id, "stopped")
+    wait_for_status(client, agent_id, "stopped", timeout=25)
     assert client.delete(f"/api/agents/{agent_id}").status_code == 204
     assert client.get("/api/agents").json() == []
 
@@ -131,10 +131,37 @@ def test_ready_agent_role_and_blocked_tools_reach_claude(factory):
     assert response.json()["permission_mode"] == "auto"
     agent = store.get(response.json()["id"])
     command = store._command(agent)
-    assert command[command.index("--append-system-prompt") + 1] == "You are reviewing code changes."
+    assert "--append-system-prompt" not in command
     assert command[command.index("--disallowedTools") + 1] == "Edit,Write"
     assert command[command.index("--permission-mode") + 1] == "auto"
     wait_for_status(client, agent.id, "done")
     reloaded = AgentStore(store.agents_dir, FAKE_CLAUDE)
     assert reloaded.get(agent.id).preset == "code-reviewer"
     assert reloaded.get(agent.id).disallowed_tools == ["Edit", "Write"]
+
+
+def test_role_prompt_with_special_characters_reaches_claude_intact(factory):
+    """Line breaks and < > & | " % would break on Windows if they went through cmd.exe as arguments."""
+    client, _, work = factory
+    role = 'Line one\nBranch ai-factory/<topic> & pipe | "quoted" 100% ^caret\nשלום'
+    agent_id = client.post("/api/agents", json={
+        "prompt": "do it\nwith two lines & <symbols>",
+        "cwd": str(work),
+        "append_system_prompt": role,
+    }).json()["id"]
+    wait_for_status(client, agent_id, "done")
+    events = client.get(f"/api/agents/{agent_id}").json()["events"]
+    texts = [block["text"] for e in events if e["data"]["type"] == "assistant"
+             for block in e["data"]["message"]["content"] if block["type"] == "text"]
+    assert "ROLE:" + role in texts
+    assert "Done: do it\nwith two lines & <symbols>" in texts
+
+
+def test_rejects_model_or_tool_names_that_could_break_the_command_line(factory):
+    client, _, work = factory
+    bad_model = client.post("/api/agents", json={"prompt": "x", "cwd": str(work), "model": "opus & calc"})
+    assert bad_model.status_code == 400
+    bad_tool = client.post("/api/agents", json={"prompt": "x", "cwd": str(work), "disallowed_tools": ["Edit|x"]})
+    assert bad_tool.status_code == 400
+    good = client.post("/api/agents", json={"prompt": "x", "cwd": str(work), "model": "claude-opus-5-5[1m]"})
+    assert good.status_code == 201

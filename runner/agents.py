@@ -114,6 +114,9 @@ class AgentStore:
     def _events_path(self, agent_id: str) -> Path:
         return self.agents_dir / f"{agent_id}.jsonl"
 
+    def _system_prompt_path(self, agent_id: str) -> Path:
+        return self.agents_dir / f"{agent_id}.system.md"
+
     def _save_meta(self, agent: Agent) -> None:
         self._meta_path(agent.id).write_text(json.dumps(agent.summary()), encoding="utf-8")
 
@@ -212,9 +215,16 @@ class AgentStore:
         else:
             os.killpg(process.pid, sig)
 
-    def _force_stop(self, process: subprocess.Popen) -> None:
-        if process.poll() is None:
-            self._signal(process, signal.CTRL_BREAK_EVENT if sys.platform == "win32" else signal.SIGTERM)
+    @staticmethod
+    def _force_stop(process: subprocess.Popen) -> None:
+        if process.poll() is not None:
+            return
+        if sys.platform == "win32":
+            # Kill the whole tree (cmd.exe wrapper, node, and any command Claude started).
+            # A non-zero exit only means the process ended on its own in the meantime.
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+        else:
+            os.killpg(process.pid, signal.SIGTERM)
 
     def delete(self, agent_id: str) -> None:
         agent = self.agents[agent_id]
@@ -223,9 +233,9 @@ class AgentStore:
             del self.agents[agent_id]
             del self._events[agent_id]
         self._meta_path(agent_id).unlink()
-        events_path = self._events_path(agent_id)
-        if events_path.exists():
-            events_path.unlink()
+        for path in (self._events_path(agent_id), self._system_prompt_path(agent_id)):
+            if path.exists():
+                path.unlink()
 
     def stop_all(self) -> None:
         for agent in self.all():
@@ -245,7 +255,9 @@ class AgentStore:
         if agent.model:
             command += ["--model", agent.model]
         if agent.append_system_prompt:
-            command += ["--append-system-prompt", agent.append_system_prompt]
+            # Passed as a file, not as text: on Windows `claude` is often claude.cmd, and cmd.exe
+            # cuts arguments at line breaks and treats < > & | as commands.
+            command += ["--append-system-prompt-file", str(self._system_prompt_path(agent.id))]
         if agent.disallowed_tools:
             command += ["--disallowedTools", ",".join(agent.disallowed_tools)]
         if agent.session_id:
@@ -256,6 +268,8 @@ class AgentStore:
         self._stop_requested.discard(agent.id)
         self._result_errors.discard(agent.id)
         self._record(agent, factory_event("prompt", text=prompt))
+        if agent.append_system_prompt:
+            self._system_prompt_path(agent.id).write_text(agent.append_system_prompt, encoding="utf-8")
         process_group = (
             {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
             if sys.platform == "win32"

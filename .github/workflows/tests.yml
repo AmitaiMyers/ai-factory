@@ -19,6 +19,40 @@ jobs:
       - run: pip install -r runner/requirements-dev.txt
       - run: python -m pytest -q runner/tests cloud/tests
 
+  # The runner also runs on your Windows computer (cloud agents only run on Linux).
+  runner-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r runner/requirements-dev.txt
+      - run: python -m pytest -q runner/tests
+      - name: Start the runner once with the one-command start script
+        shell: pwsh
+        env:
+          AI_FACTORY_HOME: ${{ runner.temp }}\factory-home
+          PYTHONUNBUFFERED: "1"
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\fakebin" | Out-Null
+          Set-Content "$env:RUNNER_TEMP\fakebin\claude.cmd" "@`"$((Get-Command python).Source)`" `"$PWD\runner\tests\fake_claude.py`" %*"
+          $env:PATH = "$env:RUNNER_TEMP\fakebin;$env:PATH"
+          $job = Start-Process python -ArgumentList "runner\start.py" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\start.log" -NoNewWindow
+          $ok = $false
+          foreach ($i in 1..60) {
+            Start-Sleep -Seconds 5
+            if ((Test-Path "$env:RUNNER_TEMP\start.log") -and (Select-String -Path "$env:RUNNER_TEMP\start.log" -Pattern "Listening on" -Quiet)) { $ok = $true; break }
+            if ($job.HasExited) { break }
+          }
+          Get-Content "$env:RUNNER_TEMP\start.log"
+          Start-Sleep -Seconds 3
+          $token = (Get-Content "$env:AI_FACTORY_HOME\config.json" | ConvertFrom-Json).token
+          $health = Invoke-RestMethod -Uri http://127.0.0.1:8787/api/health -Headers @{ Authorization = "Bearer $token" }
+          $health | ConvertTo-Json
+          Stop-Process -Id $job.Id -Force
+          if (-not $ok -or -not $health.ok) { exit 1 }
+
   dashboard:
     runs-on: ubuntu-latest
     defaults:

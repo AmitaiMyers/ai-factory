@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import platform
+import re
 import secrets
 import socket
 import time
@@ -20,6 +21,10 @@ from config import Config
 
 VERSION = "1.0.0"
 DASHBOARD_DIST = Path(__file__).resolve().parent.parent / "dashboard" / "dist"
+# Arguments that reach Claude Code's command line. On Windows that line can pass through cmd.exe,
+# so only plain names are accepted (prompts and role text go through stdin and a file instead).
+MODEL_PATTERN = re.compile(r"[A-Za-z0-9._:\-\[\]]*")
+TOOL_NAME_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 STREAM_POLL_SECONDS = 0.3
 HEARTBEAT_SECONDS = 15
 
@@ -120,6 +125,11 @@ def create_app(config: Config, store: AgentStore, claude_version: str) -> FastAP
             raise HTTPException(400, "Write what the agent should do.")
         if body.permission_mode not in PERMISSION_MODES:
             raise HTTPException(400, f"Permission mode must be one of {', '.join(PERMISSION_MODES)}.")
+        if not MODEL_PATTERN.fullmatch(body.model.strip()):
+            raise HTTPException(400, "A model name can only have letters, digits and . _ - : [ ].")
+        bad_tools = [tool for tool in body.disallowed_tools if not TOOL_NAME_PATTERN.fullmatch(tool)]
+        if bad_tools:
+            raise HTTPException(400, f"Not a tool name: {', '.join(bad_tools)}.")
         cwd = folder_in_root(body.cwd)
         return store.start(
             body.prompt,

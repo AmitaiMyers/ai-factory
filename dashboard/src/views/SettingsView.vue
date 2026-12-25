@@ -61,8 +61,10 @@ function forgetCloud(): void {
         <h2 id="computer-title">Your computer</h2>
       </div>
       <p class="help">
-        On your computer, run <code>python3 runner/start.py</code> in this repo and scan the QR code it prints. That fills in
-        both fields for you.
+        In the ai-factory folder on your computer, run <code>py runner\start.py</code> on Windows or
+        <code>python3 runner/start.py</code> on Mac and Linux. To use this computer, open the
+        <strong>On this computer</strong> link it prints. For your phone, scan the QR code. Either one fills in both
+        fields for you.
       </p>
       <label class="field">
         <span class="field-label">Runner address</span>

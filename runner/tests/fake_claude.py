@@ -18,8 +18,14 @@ def main() -> None:
         return
     assert "-p" in args and "stream-json" in args and "--verbose" in args, args
     session_id = args[args.index("--resume") + 1] if "--resume" in args else str(uuid.uuid4())
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
     prompt = sys.stdin.read()
     emit({"type": "system", "subtype": "init", "session_id": session_id, "cwd": ".", "model": "fake"})
+    if "--append-system-prompt-file" in args:
+        with open(args[args.index("--append-system-prompt-file") + 1], encoding="utf-8") as role_file:
+            emit({"type": "assistant", "session_id": session_id, "message": {"content": [
+                {"type": "text", "text": "ROLE:" + role_file.read()}]}})
     emit({"type": "assistant", "session_id": session_id, "message": {"content": [
         {"type": "tool_use", "id": "tool_1", "name": "Read", "input": {"file_path": "README.md"}}]}})
     emit({"type": "user", "session_id": session_id, "message": {"content": [

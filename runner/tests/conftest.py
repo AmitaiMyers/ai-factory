@@ -1,4 +1,5 @@
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -6,7 +7,19 @@ import pytest
 RUNNER_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RUNNER_DIR))
 
-FAKE_CLAUDE = str(Path(__file__).resolve().parent / "fake_claude.py")
+FAKE_CLAUDE_SCRIPT = Path(__file__).resolve().parent / "fake_claude.py"
+
+
+def _fake_claude_command() -> str:
+    """On Windows, wrap the fake in a .cmd like npm's claude.cmd, so tests cross cmd.exe as real runs do."""
+    if sys.platform != "win32":
+        return str(FAKE_CLAUDE_SCRIPT)
+    wrapper = Path(tempfile.mkdtemp()) / "claude.cmd"
+    wrapper.write_text(f'@"{sys.executable}" "{FAKE_CLAUDE_SCRIPT}" %*\r\n', encoding="utf-8")
+    return str(wrapper)
+
+
+FAKE_CLAUDE = _fake_claude_command()
 
 
 @pytest.fixture
