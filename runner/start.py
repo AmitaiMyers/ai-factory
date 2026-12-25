@@ -84,9 +84,12 @@ def ensure_dashboard(rebuild: bool) -> None:
         print(f"Use the hosted dashboard instead: {PAGES_URL}\n")
         return
     print("Building the dashboard (first run, or after an update)…")
-    subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=DASHBOARD_DIR, check=True)
-    subprocess.run([npm, "run", "build"], cwd=DASHBOARD_DIR, check=True)
-    DASHBOARD_STAMP.write_text(wanted)
+    steps = ([npm, "ci", "--no-audit", "--no-fund"], [npm, "run", "build"])
+    if all(subprocess.run(step, cwd=DASHBOARD_DIR).returncode == 0 for step in steps):
+        DASHBOARD_STAMP.write_text(wanted)
+        return
+    # The runner itself is fine, so a failed dashboard build must not keep it from starting.
+    print(f"\nThe dashboard didn't build (see above). Use the hosted dashboard for now: {PAGES_URL}\n")
 
 
 def find_tailscale() -> str | None:

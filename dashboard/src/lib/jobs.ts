@@ -141,7 +141,7 @@ export function routeOf(needsJudgment: boolean | null, isReady: boolean | null):
   return isReady ? 'script' : 'backlog'
 }
 
-// ---- the bar ("done when") -----------------------------------------------------------------
+// ---- the "done when" list ------------------------------------------------------------------
 
 /** One item per line; list markers people type or paste are dropped. */
 export function parseCriteria(text: string): string[] {
@@ -151,7 +151,7 @@ export function parseCriteria(text: string): string[] {
     .filter((line) => line !== '')
 }
 
-/** For an agent that runs on its own: the bar travels in the prompt, and the agent checks itself. */
+/** For an agent that runs on its own: the list travels in the prompt, and the agent checks itself. */
 export function promptWithCriteria(prompt: string, criteria: string[]): string {
   if (criteria.length === 0) return prompt
   const list = criteria.map((item, index) => `${index + 1}. ${item}`).join('\n')
