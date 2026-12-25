@@ -51,7 +51,8 @@ def load_or_create_config() -> Config:
         save_config(config)
         return config
 
-    data = json.loads(path.read_text(encoding="utf-8"))
+    # utf-8-sig also reads a file saved with a byte-order mark, as Windows PowerShell 5.1 writes it.
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     config = Config(
         token=data["token"],
         root=data["root"],
@@ -67,6 +68,16 @@ def save_config(config: Config) -> None:
     path = config_path()
     path.write_text(json.dumps(asdict(config), indent=2), encoding="utf-8")
     path.chmod(0o600)
+
+
+def set_root(config: Config, folder: str) -> Config:
+    """Let agents work in folders under `folder` (saved, so it's needed once)."""
+    root = Path(folder).expanduser().resolve()
+    if not root.is_dir():
+        raise SystemExit(f"--root must be an existing folder, and this one doesn't exist: {root}")
+    config.root = str(root)
+    save_config(config)
+    return config
 
 
 def rotate_token(config: Config) -> Config:

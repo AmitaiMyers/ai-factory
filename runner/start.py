@@ -8,10 +8,12 @@ First run: creates runner/.venv, installs the Python packages, builds the dashbo
 prints a pairing link and QR code for your phone.
 
 Options:
-    --new-token   make a new token (every paired device must pair again)
-    --rebuild     rebuild the dashboard that the runner serves
+    --root FOLDER  let agents work in folders under FOLDER (saved; default: your home folder)
+    --new-token    make a new token (every paired device must pair again)
+    --rebuild      rebuild the dashboard that the runner serves
 """
 
+import argparse
 import hashlib
 import json
 import os
@@ -36,6 +38,11 @@ TAILSCALE_PATHS = (
 # On Windows, prefer the native claude.exe; an npm install gives claude.cmd. The bare name can match
 # npm's extensionless shell script, which Windows can't run.
 CLAUDE_NAMES = ("claude.exe", "claude.cmd", "claude") if sys.platform == "win32" else ("claude",)
+# Claude Code's native installer puts it here and doesn't always add it to PATH.
+NATIVE_CLAUDE = Path.home() / ".local" / "bin" / ("claude.exe" if sys.platform == "win32" else "claude")
+INSTALL_COMMAND = (
+    "irm https://claude.ai/install.ps1 | iex" if sys.platform == "win32" else "curl -fsSL https://claude.ai/install.sh | bash"
+)
 
 
 def venv_python() -> Path:
@@ -122,7 +129,7 @@ def find_claude() -> str | None:
         found = shutil.which(name)
         if found:
             return found
-    return None
+    return str(NATIVE_CLAUDE) if NATIVE_CLAUDE.is_file() else None
 
 
 def claude_version(claude_path: str) -> str:
@@ -132,19 +139,26 @@ def claude_version(claude_path: str) -> str:
     return result.stdout.strip()
 
 
-def serve(new_token: bool) -> None:
+def serve(new_token: bool, root: str | None) -> None:
     sys.path.insert(0, str(RUNNER_DIR))
     import uvicorn
 
     from agents import AgentStore
-    from config import load_or_create_config, rotate_token
+    from config import load_or_create_config, rotate_token, set_root
     from server import create_app
 
     claude_path = find_claude()
     if claude_path is None:
-        sys.exit("Claude Code isn't installed or isn't on your PATH. Install it, run `claude` once to sign in, then try again.")
+        sys.exit(
+            "Claude Code isn't installed. Install it with:\n"
+            f"    {INSTALL_COMMAND}\n"
+            "then open a new terminal, run `claude` once to sign in, and run this again."
+        )
 
     config = load_or_create_config()
+    if root is not None:
+        config = set_root(config, root)
+        print(f"Agents can now work in folders under {config.root} (saved for next time).")
     if new_token:
         config = rotate_token(config)
         print("Made a new token. Pair your devices again with the new link.")
@@ -160,12 +174,17 @@ def main() -> None:
     assert sys.version_info >= (3, 10), "The runner needs Python 3.10 or newer."
     # The QR code and links use characters a Windows code page may lack when output is redirected.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    args = set(sys.argv[1:])
-    if "--serve" in args:
-        serve(new_token="--new-token" in args)
+    parser = argparse.ArgumentParser(description="Install and run the AI Factory runner.")
+    parser.add_argument("--root", help="let agents work in folders under this folder (saved for next time)")
+    parser.add_argument("--new-token", action="store_true", help="make a new token; paired devices must pair again")
+    parser.add_argument("--rebuild", action="store_true", help="rebuild the dashboard that the runner serves")
+    parser.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.serve:
+        serve(new_token=args.new_token, root=args.root)
         return
     ensure_venv()
-    ensure_dashboard(rebuild="--rebuild" in args)
+    ensure_dashboard(rebuild=args.rebuild)
     forwarded = [arg for arg in sys.argv[1:] if arg != "--rebuild"]
     os.chdir(RUNNER_DIR)
     completed = subprocess.run([str(venv_python()), str(Path(__file__).resolve()), "--serve", *forwarded])

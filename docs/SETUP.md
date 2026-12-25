@@ -20,8 +20,26 @@ creates `~/.ai-factory/config.json` with a random token. It then prints a pairin
 
 Leave it running in a terminal tab. Stop it with Ctrl+C (running agents are stopped too).
 
-Agents can only work in folders under your home folder. To change that, edit `root` in
-`~/.ai-factory/config.json` and start the runner again.
+If it says Claude Code isn't installed, install it with Anthropic's installer, then open a new terminal,
+run `claude` once to sign in, and start the runner again:
+
+```powershell
+irm https://claude.ai/install.ps1 | iex          # Windows PowerShell
+```
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash   # macOS and Linux
+```
+
+The runner also finds Claude Code where that installer puts it (`%USERPROFILE%\.local\bin\claude.exe` on
+Windows, `~/.local/bin/claude` on macOS and Linux), even when that folder isn't on your PATH.
+
+Agents can only work in folders under one root folder, your home folder by default. If your projects live
+elsewhere, start the runner once with `--root`; it's saved in `~/.ai-factory/config.json` for next time:
+
+```powershell
+py runner\start.py --root C:\code
+```
 
 Already on the computer? Open the "On this computer" link it prints, and you're done for this device.
 It opens the hosted dashboard and pairs it with the runner at `127.0.0.1`, so it needs neither Tailscale nor Node.

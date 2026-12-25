@@ -38,7 +38,7 @@ jobs:
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\fakebin" | Out-Null
           Set-Content "$env:RUNNER_TEMP\fakebin\claude.cmd" "@`"$((Get-Command python).Source)`" `"$PWD\runner\tests\fake_claude.py`" %*"
           $env:PATH = "$env:RUNNER_TEMP\fakebin;$env:PATH"
-          $job = Start-Process python -ArgumentList "runner\start.py" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\start.log" -NoNewWindow
+          $job = Start-Process python -ArgumentList "runner\start.py","--root","$env:RUNNER_TEMP" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\start.log" -NoNewWindow
           $ok = $false
           foreach ($i in 1..60) {
             Start-Sleep -Seconds 5
@@ -52,6 +52,7 @@ jobs:
           $health | ConvertTo-Json
           Stop-Process -Id $job.Id -Force
           if (-not $ok -or -not $health.ok) { exit 1 }
+          if ($health.root -ne (Resolve-Path $env:RUNNER_TEMP).Path) { Write-Error "root was not saved: $($health.root)"; exit 1 }
 
   dashboard:
     runs-on: ubuntu-latest
