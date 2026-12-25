@@ -34,9 +34,12 @@ function job(stage: JobStage, fields: Partial<Job> = {}, preset = 'bug-fixer'): 
 describe('the factory line', () => {
   it('shows where a job is, including where it got stuck', () => {
     expect(stepStates(job('idea'))).toEqual(['todo', 'todo', 'todo', 'todo'])
-    expect(stepStates(job('building'))).toEqual(['done', 'current', 'todo', 'todo'])
-    expect(stepStates(job('building', { planner_id: '' }))).toEqual(['skipped', 'current', 'todo', 'todo'])
-    expect(stepStates(job('stuck', { stuck_stage: 'checking' }))).toEqual(['done', 'done', 'stuck', 'todo'])
+    expect(stepStates(job('building'))).toEqual(['done', 'working', 'todo', 'todo'])
+    expect(stepStates(job('plan_ready'))).toEqual(['waiting', 'todo', 'todo', 'todo'])
+    expect(stepStates(job('building', { planner_id: '' }))).toEqual(['skipped', 'working', 'todo', 'todo'])
+    expect(stepStates(job('stuck', { stuck_stage: 'checking' }))).toEqual(['done', 'done', 'problem', 'todo'])
+    const failed = job('decide', { checks: [{ text: 'a', result: 'not_met', evidence: '' }] })
+    expect(stepStates(failed)).toEqual(['done', 'done', 'problem', 'waiting'])
     expect(stepStates(job('accepted'))).toEqual(['done', 'done', 'done', 'done'])
   })
 
@@ -59,12 +62,12 @@ describe('the factory line', () => {
   })
 })
 
-describe('the bar', () => {
+describe('the done-when list', () => {
   it('reads one item per line, with or without list markers', () => {
     expect(parseCriteria('- a\n\n2. b\n  * c \nd-e')).toEqual(['a', 'b', 'c', 'd-e'])
   })
 
-  it('leaves a prompt without a bar alone', () => {
+  it('leaves a prompt without a list alone', () => {
     expect(promptWithCriteria('do it', [])).toBe('do it')
     expect(promptWithCriteria('do it', ['a', 'b'])).toContain('Done when:\n1. a\n2. b')
   })

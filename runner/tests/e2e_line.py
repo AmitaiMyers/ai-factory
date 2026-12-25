@@ -103,7 +103,7 @@ def walk_the_line(page: Page, project: Path, token: str, shots: Path) -> None:
     # The planner drafts the bar, you approve it
     walk.new_work("Feature builder", "Add a dark mode switch to the settings page", "")
     walk.button("Draft a plan").click()
-    expect(page.get_by_role("heading", name="Agree on the bar")).to_be_visible(timeout=20_000)
+    expect(page.get_by_role("heading", name="Agree what done means")).to_be_visible(timeout=20_000)
     expect(page.get_by_label("Done when, one per line")).to_have_value("built.txt exists\ntests pass")
     walk.shot_both("3-approve-the-plan")
     walk.button("Approve and build").click()

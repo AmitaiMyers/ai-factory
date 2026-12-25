@@ -87,6 +87,7 @@ select {
   color: var(--text);
   font-size: var(--text-small);
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
   transition: transform var(--fast) var(--ease), background var(--fast) var(--ease), opacity var(--fast);
   user-select: none;

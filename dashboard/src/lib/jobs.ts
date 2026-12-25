@@ -34,7 +34,7 @@ export const STATUS_LOOKS: Record<AgentStatus, StageLook> = {
 }
 
 export const LINE_STEPS = ['Plan', 'Build', 'Check', 'Your call'] as const
-export type StepState = 'done' | 'current' | 'stuck' | 'skipped' | 'todo'
+export type StepState = 'done' | 'working' | 'waiting' | 'problem' | 'skipped' | 'todo'
 
 const STEP_OF_STAGE: Record<Exclude<JobStage, 'stuck'>, number> = {
   idea: -1,
@@ -46,13 +46,20 @@ const STEP_OF_STAGE: Record<Exclude<JobStage, 'stuck'>, number> = {
   accepted: LINE_STEPS.length,
 }
 
+/** Something is clearly wrong. An item the checker wasn't sure about is for you to judge. */
+export function checkFailed(job: Job): boolean {
+  return job.problems.length > 0 || job.checks.some((check) => check.result === 'not_met')
+}
+
 export function stepStates(job: Job): StepState[] {
   const isStuck = job.stage === 'stuck'
+  const waitsForYou = job.stage === 'plan_ready' || job.stage === 'decide'
   const stage = (isStuck ? job.stuck_stage : job.stage) as Exclude<JobStage, 'stuck'>
   const current = STEP_OF_STAGE[stage]
   return LINE_STEPS.map((_, index) => {
-    if (index === current) return isStuck ? 'stuck' : 'current'
+    if (index === current) return isStuck ? 'problem' : waitsForYou ? 'waiting' : 'working'
     if (index > current) return 'todo'
+    if (LINE_STEPS[index] === 'Check' && checkFailed(job)) return 'problem'
     return index === 0 && job.planner_id === '' ? 'skipped' : 'done'
   })
 }

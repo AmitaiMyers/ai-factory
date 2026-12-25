@@ -11,7 +11,7 @@ import TonePill from '../components/TonePill.vue'
 import { refreshComputer } from '../lib/agentsStore'
 import { baseName, relativeTime } from '../lib/format'
 import { errorMessage } from '../lib/http'
-import { checksSummary, parseCriteria, ROUTES, routeOf, STAGE_LOOKS } from '../lib/jobs'
+import { checkFailed, checksSummary, parseCriteria, ROUTES, routeOf, STAGE_LOOKS } from '../lib/jobs'
 import { agentName } from '../lib/presets'
 import { runnerJobs, type JobAction } from '../lib/runnerApi'
 import { showToast } from '../lib/toast'
@@ -26,7 +26,7 @@ const busy = ref('')
 const settingUp = ref(false)
 const sendingBack = ref(false)
 const note = ref('')
-/** The plan's bar while you edit it, before the build fixes it. */
+/** The done-when list while you edit it, before the build fixes it. */
 const criteriaText = ref('')
 const checkCommand = ref('')
 
@@ -34,6 +34,8 @@ const isWorking = computed(() => job.value !== null && job.value.agent_id !== ''
 const canAccept = computed(
   () => job.value?.stage === 'decide' || (job.value?.stage === 'stuck' && job.value.stuck_stage === 'checking'),
 )
+/** The filled button is the sensible choice: send clear failures back, accept the rest. */
+const suggestsAccept = computed(() => job.value?.stage === 'decide' && !checkFailed(job.value))
 const route = computed(() => ROUTES[routeOf(job.value!.setup.needs_judgment, job.value!.setup.is_ready)])
 const runs = computed(() =>
   job.value === null
@@ -155,7 +157,7 @@ const YES_NO = [
       </div>
 
       <section v-if="job.stage === 'plan_ready'" class="card block" aria-labelledby="bar-title">
-        <h2 id="bar-title">Agree on the bar</h2>
+        <h2 id="bar-title">Agree what done means</h2>
         <p class="sub">The build is checked against this list. It's fixed once you start.</p>
         <label class="field">
           <span class="field-label">Done when, one per line</span>
@@ -247,8 +249,8 @@ const YES_NO = [
       <button v-if="job.stage === 'stuck'" type="button" class="btn btn-primary wide" :disabled="busy !== ''" @click="act('retry', 'Picking it up again')">
         <span v-if="busy === 'retry'" class="spinner" aria-hidden="true" /><AppIcon v-else name="refresh" :size="16" /> Try again
       </button>
-      <button v-else type="button" class="btn wide" :disabled="busy !== ''" @click="sendingBack = true">Send back</button>
-      <button v-if="canAccept" type="button" class="btn wide" :class="{ 'btn-primary': job.stage === 'decide' }" :disabled="busy !== ''" @click="act('accept', 'Accepted')">
+      <button v-else type="button" class="btn wide" :class="{ 'btn-primary': !suggestsAccept }" :disabled="busy !== ''" @click="sendingBack = true">Send back</button>
+      <button v-if="canAccept" type="button" class="btn wide" :class="{ 'btn-primary': suggestsAccept }" :disabled="busy !== ''" @click="act('accept', 'Accepted')">
         <span v-if="busy === 'accept'" class="spinner" aria-hidden="true" /><AppIcon v-else name="check" :size="18" />
         {{ job.stage === 'decide' ? 'Accept' : 'Accept unchecked' }}
       </button>
