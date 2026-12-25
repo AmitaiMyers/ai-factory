@@ -5,7 +5,7 @@ import type { Tone } from '../lib/jobs'
 import type { JobCheck } from '../lib/types'
 import AppIcon from './AppIcon.vue'
 
-/** The bar with the evidence for each item, or just the bar before anything was checked. */
+/** The "done when" list with the evidence for each item, or just the list before anything was checked. */
 const props = defineProps<{ criteria: string[]; checks: JobCheck[]; problems: string[] }>()
 
 interface Row {
